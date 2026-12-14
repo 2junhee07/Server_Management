@@ -3,14 +3,17 @@ package web
 import (
 	"bufio"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -34,19 +37,22 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	testHash = h
+	log.SetOutput(io.Discard)
 	os.Exit(m.Run())
 }
 
 type env struct {
-	t  *testing.T
-	st *store.Store
-	d  Deps
-	h  http.Handler
+	t      *testing.T
+	st     *store.Store
+	dbPath string
+	d      Deps
+	h      http.Handler
 }
 
 func newEnv(t *testing.T, withPassword bool) *env {
 	t.Helper()
-	st, err := store.Open(filepath.Join(t.TempDir(), "hub.db"))
+	dbPath := filepath.Join(t.TempDir(), "hub.db")
+	st, err := store.Open(dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +71,7 @@ func newEnv(t *testing.T, withPassword bool) *env {
 		Now:       now,
 		LiveEvery: 10 * time.Millisecond,
 	}
-	return &env{t: t, st: st, d: d, h: New(d)}
+	return &env{t: t, st: st, dbPath: dbPath, d: d, h: New(d)}
 }
 
 func (e *env) request(method, path, body string, c *http.Cookie) *http.Request {
@@ -189,6 +195,34 @@ func TestLoginLockout(t *testing.T) {
 	}
 }
 
+func TestLoginLockoutConcurrent(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, true)
+	codes := make(chan int, 20)
+	var wg sync.WaitGroup
+	for range 20 {
+		wg.Go(func() { codes <- e.do("POST", "/api/login", `{"password":"wrong password!"}`, nil).Code })
+	}
+	wg.Wait()
+	close(codes)
+	unauthorized := 0
+	for c := range codes {
+		switch c {
+		case 401:
+			unauthorized++
+		case 429:
+		default:
+			t.Fatalf("status %d", c)
+		}
+	}
+	if unauthorized > 5 {
+		t.Fatalf("%d wrong attempts got 401, want at most 5", unauthorized)
+	}
+	if n := len(e.events("audit")); n != unauthorized {
+		t.Fatalf("%d failure audits for %d 401s", n, unauthorized)
+	}
+}
+
 func TestStateChangeNeedsOrigin(t *testing.T) {
 	e := newEnv(t, true)
 	c := e.session()
@@ -213,6 +247,9 @@ func TestNoPasswordSet(t *testing.T) {
 	expect(t, e.do("GET", "/api/servers", "", nil), 503, msg)
 	expect(t, e.do("POST", "/api/login", `{"password":"`+testPassword+`"}`, nil), 503, msg)
 	expect(t, e.do("GET", "/api/servers", "", e.session()), 503, msg)
+	r := e.request("PUT", "/api/settings", `{}`, nil)
+	r.Header.Del("Origin")
+	expect(t, e.send(r), 503, msg)
 }
 
 type minuteSlot struct {
@@ -460,7 +497,27 @@ func TestSettingsValidation(t *testing.T) {
 	}
 	expect(t, e.do("PUT", "/api/settings", `{"thresholds":{"mem_pct":80},"notify":{"telegram_chat":"-5"}}`, c), 200, "")
 	evs := e.events("audit")
-	if len(evs) != 2 || evs[0].Msg != "설정 변경: 기준값, 알림" || evs[1].Msg != "설정 변경: 기준값" {
+	if len(evs) != 3 || evs[0].Msg != "설정 변경: 알림" || evs[1].Msg != "설정 변경: 기준값" || evs[2].Msg != "설정 변경: 기준값" {
+		t.Fatalf("audit %+v", evs)
+	}
+}
+
+func TestSettingsAuditsSavedSectionOnLaterFailure(t *testing.T) {
+	e := newEnv(t, true)
+	db, err := sql.Open("sqlite", e.dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`CREATE TRIGGER block_notify BEFORE INSERT ON settings WHEN NEW.key = 'notify' BEGIN SELECT RAISE(ABORT, 'blocked'); END`); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, e.do("PUT", "/api/settings", `{"thresholds":{"disk_pct":70},"notify":{"telegram_chat":"-5"}}`, e.session()), 500, "내부 오류예요.")
+	if e.d.Manager.Thresholds().DiskPct != 70 {
+		t.Fatalf("thresholds %+v", e.d.Manager.Thresholds())
+	}
+	evs := e.events("audit")
+	if len(evs) != 1 || evs[0].Msg != "설정 변경: 기준값" || evs[0].Actor != "admin" {
 		t.Fatalf("audit %+v", evs)
 	}
 }

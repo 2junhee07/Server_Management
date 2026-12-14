@@ -7,6 +7,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/2junhee07/Server_Management/internal/auth"
@@ -30,7 +31,10 @@ type Deps struct {
 	LiveEvery time.Duration
 }
 
-type handler struct{ d Deps }
+type handler struct {
+	d      Deps
+	authMu sync.Mutex
+}
 
 const (
 	cookieName      = "sh_session"
@@ -52,7 +56,7 @@ func New(d Deps) http.Handler {
 	if d.LiveEvery == 0 {
 		d.LiveEvery = 2 * time.Second
 	}
-	h := &handler{d}
+	h := &handler{d: d}
 	api := http.NewServeMux()
 	api.HandleFunc("POST /api/login", h.login)
 	api.HandleFunc("POST /api/logout", h.logout)
@@ -119,31 +123,55 @@ func (h *handler) passwordHash() (string, error) {
 	return hash, err
 }
 
-func (h *handler) login(w http.ResponseWriter, r *http.Request) {
-	ip, now := clientIP(r), h.d.Now()
+type passwordCheck int
+
+const (
+	passwordOK passwordCheck = iota
+	passwordWrong
+	passwordLocked
+)
+
+func (h *handler) checkAdminPassword(ip, pw string) (passwordCheck, error) {
+	h.authMu.Lock()
+	defer h.authMu.Unlock()
+	now := h.d.Now()
 	if h.d.Limiter.Locked(ip, now) {
-		writeErr(w, http.StatusTooManyRequests, msgLocked)
-		return
+		return passwordLocked, nil
 	}
+	hash, err := h.passwordHash()
+	if err != nil {
+		return passwordWrong, err
+	}
+	if !auth.CheckPassword(hash, pw) {
+		h.d.Limiter.Fail(ip, now)
+		return passwordWrong, nil
+	}
+	h.d.Limiter.Reset(ip)
+	return passwordOK, nil
+}
+
+func (h *handler) login(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Password string `json:"password"`
 	}
 	if !readJSON(w, r, &body) {
 		return
 	}
-	hash, err := h.passwordHash()
-	if err != nil {
+	ip := clientIP(r)
+	res, err := h.checkAdminPassword(ip, body.Password)
+	switch {
+	case err != nil:
 		h.internal(w, err)
 		return
-	}
-	if !auth.CheckPassword(hash, body.Password) {
-		h.d.Limiter.Fail(ip, now)
+	case res == passwordLocked:
+		writeErr(w, http.StatusTooManyRequests, msgLocked)
+		return
+	case res == passwordWrong:
 		h.audit("시스템", "로그인 실패 ("+ip+")")
 		writeErr(w, http.StatusUnauthorized, "비밀번호가 틀렸어요.")
 		return
 	}
-	h.d.Limiter.Reset(ip)
-	setSessionCookie(w, h.d.Sessions.New(now), sessionMaxAge)
+	setSessionCookie(w, h.d.Sessions.New(h.d.Now()), sessionMaxAge)
 	h.audit("admin", "로그인 ("+ip+")")
 	w.WriteHeader(http.StatusNoContent)
 }

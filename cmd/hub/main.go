@@ -185,7 +185,7 @@ func readPasswordTwice() (string, string, error) {
 	if hidden {
 		defer stty("echo")
 		interrupted := make(chan os.Signal, 1)
-		signal.Notify(interrupted, os.Interrupt, syscall.SIGTERM)
+		signal.Notify(interrupted, os.Interrupt, syscall.SIGTERM, syscall.SIGQUIT, syscall.SIGTSTP)
 		defer signal.Stop(interrupted)
 		go func() {
 			<-interrupted

@@ -31,7 +31,11 @@ func writeNew(path string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	if _, err := f.Write(data); err != nil {
+	_, err = f.Write(data)
+	if err == nil {
+		err = f.Sync()
+	}
+	if err != nil {
 		f.Close()
 		os.Remove(path)
 		return err
@@ -45,6 +49,9 @@ func writeNew(path string, data []byte) error {
 
 func loadHubKey(path string) (ssh.Signer, string, error) {
 	if err := createHubKey(path); err != nil && !errors.Is(err, fs.ErrExist) {
+		return nil, "", err
+	}
+	if err := os.Chmod(path, 0o600); err != nil {
 		return nil, "", err
 	}
 	b, err := os.ReadFile(path)
@@ -85,7 +92,11 @@ func ensureCert(certPath, keyPath string) error {
 		}
 		return err
 	}
-	return writeNew(certPath, certPEM)
+	if err := writeNew(certPath, certPEM); err != nil {
+		os.Remove(keyPath)
+		return err
+	}
+	return nil
 }
 
 func selfSignedCert() (certPEM, keyPEM []byte, err error) {

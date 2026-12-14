@@ -121,23 +121,19 @@ func (h *handler) putSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	var changed []string
 	if th != oldTh {
 		if err := h.d.Manager.SetThresholds(th); err != nil {
 			h.internal(w, err)
 			return
 		}
-		changed = append(changed, "기준값")
+		h.audit("admin", "설정 변경: 기준값")
 	}
 	if next != cfg {
 		if err := h.d.Store.SetSetting(notifyKey, next); err != nil {
 			h.internal(w, err)
 			return
 		}
-		changed = append(changed, "알림")
-	}
-	if len(changed) > 0 {
-		h.audit("admin", "설정 변경: "+strings.Join(changed, ", "))
+		h.audit("admin", "설정 변경: 알림")
 	}
 	h.writeSettings(w, next)
 }
@@ -176,11 +172,6 @@ func (h *handler) testNotify(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) changePassword(w http.ResponseWriter, r *http.Request) {
-	ip, now := clientIP(r), h.d.Now()
-	if h.d.Limiter.Locked(ip, now) {
-		writeErr(w, http.StatusTooManyRequests, msgLocked)
-		return
-	}
 	var body struct {
 		Current string `json:"current"`
 		New     string `json:"new"`
@@ -188,13 +179,15 @@ func (h *handler) changePassword(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &body) {
 		return
 	}
-	hash, err := h.passwordHash()
-	if err != nil {
+	res, err := h.checkAdminPassword(clientIP(r), body.Current)
+	switch {
+	case err != nil:
 		h.internal(w, err)
 		return
-	}
-	if !auth.CheckPassword(hash, body.Current) {
-		h.d.Limiter.Fail(ip, now)
+	case res == passwordLocked:
+		writeErr(w, http.StatusTooManyRequests, msgLocked)
+		return
+	case res == passwordWrong:
 		writeErr(w, http.StatusForbidden, "현재 비밀번호가 틀렸어요.")
 		return
 	}
