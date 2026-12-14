@@ -49,7 +49,7 @@ function openDelete(host, s) {
     go.disabled = true
     let res
     try {
-      res = await api('DELETE', '/api/servers/' + s.id)
+      res = await api('DELETE', '/api/servers/' + s.id, { confirm_name: confirm.value })
     } catch (err) {
       sending = false
       message.textContent = err.error
@@ -58,7 +58,7 @@ function openDelete(host, s) {
     }
     sending = false
     deleted = true
-    if (res.cleaned) {
+    if (res.cleaned || res.shared) {
       dialog.close()
       return
     }

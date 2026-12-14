@@ -200,6 +200,11 @@ func (h *handler) changePassword(w http.ResponseWriter, r *http.Request) {
 		h.internal(w, err)
 		return
 	}
+	keep := ""
+	if c, err := r.Cookie(cookieName); err == nil {
+		keep = c.Value
+	}
+	h.d.Sessions.DeleteExcept(keep)
 	h.audit("admin", "관리자 비밀번호 변경")
 	w.WriteHeader(http.StatusNoContent)
 }

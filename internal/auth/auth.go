@@ -135,6 +135,16 @@ func (s *Sessions) Delete(tok string) {
 	delete(s.expires, tok)
 }
 
+func (s *Sessions) DeleteExcept(keep string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for k := range s.expires {
+		if k != keep {
+			delete(s.expires, k)
+		}
+	}
+}
+
 func SameOrigin(r *http.Request) bool {
 	origin := r.Header.Get("Origin")
 	if origin == "" || origin == "null" {

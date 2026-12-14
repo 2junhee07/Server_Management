@@ -85,7 +85,9 @@ export async function render(el, { id }) {
 
   const encoder = new TextEncoder()
   term.onData(data => {
-    if (ws && ws.readyState === WebSocket.OPEN) ws.send(encoder.encode(data))
+    if (!ws || ws.readyState !== WebSocket.OPEN) return
+    const bytes = encoder.encode(data)
+    for (let i = 0; i < bytes.length; i += 16 << 10) ws.send(bytes.subarray(i, i + (16 << 10)))
   })
   term.onResize(sendSize)
   term.attachCustomKeyEventHandler(e => {

@@ -608,18 +608,25 @@ func TestDeleteUnreachable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := e.session()
-	expect(t, e.do("POST", "/api/servers/"+itoa(id)+"/power", `{"action":"reboot","confirm_name":"db-01"}`, c), 409, "서버에 연결돼 있지 않아요")
-	w := e.do("DELETE", "/api/servers/"+itoa(id), "", c)
+	c, path := e.session(), "/api/servers/"+itoa(id)
+	expect(t, e.do("POST", path+"/power", `{"action":"reboot","confirm_name":"db-01"}`, c), 409, "서버에 연결돼 있지 않아요")
+	const wrong = "이름이 달라요. db-01을 그대로 입력하세요."
+	expect(t, e.do("DELETE", path, "", c), 400, "요청 형식이 올바르지 않아요.")
+	expect(t, e.do("DELETE", path, `{}`, c), 400, wrong)
+	expect(t, e.do("DELETE", path, `{"confirm_name":"DB-01"}`, c), 400, wrong)
+	if _, err := e.st.GetServer(id); err != nil || len(e.events("audit")) != 0 {
+		t.Fatalf("400 deleted: %v, audit %q", err, e.auditMsgs())
+	}
+	w := e.do("DELETE", path, `{"confirm_name":" db-01 "}`, c)
 	expect(t, w, 200, "")
-	if strings.TrimSpace(w.Body.String()) != `{"cleaned":false}` {
+	if strings.TrimSpace(w.Body.String()) != `{"cleaned":false,"shared":false}` {
 		t.Fatalf("body %s", w.Body)
 	}
 	if _, err := e.st.GetServer(id); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("row still there: %v", err)
 	}
 	e.serverAudit(id, "db-01", "서버 삭제 (서버 정리 못 함)")
-	expect(t, e.do("DELETE", "/api/servers/"+itoa(id), "", c), 404, "서버를 찾을 수 없어요.")
+	expect(t, e.do("DELETE", path, `{"confirm_name":"db-01"}`, c), 404, "서버를 찾을 수 없어요.")
 }
 
 func TestDeleteCleansConnected(t *testing.T) {
@@ -629,9 +636,9 @@ func TestDeleteCleansConnected(t *testing.T) {
 	id := e.connect(r, "db-01")
 	c := e.session()
 	expect(t, e.do("GET", "/api/servers/"+itoa(id)+"/inventory", "", c), 200, "")
-	w := e.do("DELETE", "/api/servers/"+itoa(id), "", c)
+	w := e.do("DELETE", "/api/servers/"+itoa(id), `{"confirm_name":"db-01"}`, c)
 	expect(t, w, 200, "")
-	if strings.TrimSpace(w.Body.String()) != `{"cleaned":true}` {
+	if strings.TrimSpace(w.Body.String()) != `{"cleaned":true,"shared":false}` {
 		t.Fatalf("body %s", w.Body)
 	}
 	if got := otherCmds(r.srv); len(got) != 3 || got[2] != removeAgent {
@@ -644,6 +651,31 @@ func TestDeleteCleansConnected(t *testing.T) {
 		t.Fatal("manager still tracks the server")
 	}
 	e.serverAudit(id, "db-01", "서버 삭제")
+}
+
+func TestDeleteKeepsSharedHostKey(t *testing.T) {
+	checkNoLeaks(t)
+	e := newEnv(t, true)
+	r := e.withSSH(&sshtest.Server{}, true)
+	twin, err := e.st.CreateServer(store.Server{Name: "db-01-ip", Host: "localhost", Port: r.port, User: "root", HostKey: authorizedKey(r.host.PublicKey())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := e.connect(r, "db-01")
+	w := e.do("DELETE", "/api/servers/"+itoa(id), `{"confirm_name":"db-01"}`, e.session())
+	expect(t, w, 200, "")
+	if strings.TrimSpace(w.Body.String()) != `{"cleaned":false,"shared":true}` {
+		t.Fatalf("body %s", w.Body)
+	}
+	for _, c := range otherCmds(r.srv) {
+		if strings.Contains(c, "authorized_keys") || c == removeAgent {
+			t.Fatalf("cleaned a server another row uses: %q", c)
+		}
+	}
+	if _, err := e.st.GetServer(twin); err != nil {
+		t.Fatal(err)
+	}
+	e.serverAudit(id, "db-01", "서버 삭제 (같은 서버의 다른 등록이 있어 정리 안 함)")
 }
 
 func TestServerTest(t *testing.T) {
@@ -834,6 +866,27 @@ func TestConsoleSession(t *testing.T) {
 		t.Fatalf("after shell exit: %v", err)
 	}
 	e.consoleAudits(id)
+}
+
+func TestPasswordChangeEndsOtherSessions(t *testing.T) {
+	checkNoLeaks(t)
+	e := newEnv(t, true)
+	e.d.SessionCheck = 10 * time.Millisecond
+	r := e.withSSH(&sshtest.Server{Shell: echoShell}, true)
+	ws, id := e.dialConsole(r, "db-01")
+	mine, other := e.session(), e.session()
+	expect(t, e.do("PUT", "/api/admin/password", `{"current":"`+testPassword+`","new":"another long password"}`, mine), 204, "")
+	expect(t, e.do("GET", "/api/servers", "", mine), 200, "")
+	expect(t, e.do("GET", "/api/servers", "", other), 401, "로그인이 필요해요.")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, _, err := ws.Read(ctx)
+	var ce websocket.CloseError
+	if !errors.As(err, &ce) || ce.Code != websocket.StatusPolicyViolation || ce.Reason != "로그인이 만료됐어요." {
+		t.Fatalf("console after password change: %v", err)
+	}
+	eventually(t, "console end audit", func() bool { return len(e.events("audit")) == 3 })
+	e.serverAudit(id, "db-01", "웹 콘솔 종료 (0분)")
 }
 
 func TestConsoleIdleClose(t *testing.T) {

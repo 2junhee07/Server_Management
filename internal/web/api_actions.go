@@ -119,6 +119,10 @@ func (h *handler) docker(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, ct)
 }
 
+func wrongName(name string) string {
+	return "이름이 달라요. " + name + "을 그대로 입력하세요."
+}
+
 func (h *handler) power(w http.ResponseWriter, r *http.Request) {
 	s, ok := h.serverByID(w, r)
 	if !ok {
@@ -137,7 +141,7 @@ func (h *handler) power(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.TrimSpace(body.ConfirmName) != s.Name {
-		writeErr(w, http.StatusBadRequest, "이름이 달라요. "+s.Name+"을 그대로 입력하세요.")
+		writeErr(w, http.StatusBadRequest, wrongName(s.Name))
 		return
 	}
 	c, ok := h.rootClient(w, s.ID)

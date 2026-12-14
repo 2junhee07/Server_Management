@@ -17,7 +17,10 @@ import (
 	"github.com/2junhee07/Server_Management/internal/sshx"
 )
 
-const msgConsoleIdle = "30분 동안 입력이 없어 닫았어요."
+const (
+	msgConsoleIdle = "30분 동안 입력이 없어 닫았어요."
+	msgSessionGone = "로그인이 만료됐어요."
+)
 
 type binaryFrames struct{ ws *websocket.Conn }
 
@@ -112,14 +115,27 @@ func (h *handler) console(w http.ResponseWriter, r *http.Request) {
 		consoleInput(ws, sess, stdin, func() { timer.Reset(h.d.ConsoleIdle) })
 	}()
 
-	reason := ""
-	select {
-	case <-inputDone:
-	case <-shellDone:
-	case <-idle.Done():
-		reason = msgConsoleIdle
+	check := time.NewTicker(h.d.SessionCheck)
+	defer check.Stop()
+	code, reason := websocket.StatusNormalClosure, ""
+wait:
+	for {
+		select {
+		case <-inputDone:
+			break wait
+		case <-shellDone:
+			break wait
+		case <-idle.Done():
+			reason = msgConsoleIdle
+			break wait
+		case <-check.C:
+			if !h.loggedIn(r) {
+				code, reason = websocket.StatusPolicyViolation, msgSessionGone
+				break wait
+			}
+		}
 	}
-	ws.Close(websocket.StatusNormalClosure, reason)
+	ws.Close(code, reason)
 	sess.Close()
 	<-inputDone
 	<-shellDone

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -103,7 +104,18 @@ func (h *handler) saveAgentInfo(id int64, res install.Result) {
 	}
 }
 
+func (h *handler) sharesHostKey(srv store.Server) (bool, error) {
+	list, err := h.d.Store.ListServers()
+	if err != nil {
+		return false, err
+	}
+	return srv.HostKey != "" && slices.ContainsFunc(list, func(o store.Server) bool { return o.ID != srv.ID && o.HostKey == srv.HostKey }), nil
+}
+
 func (h *handler) undoInstall(ctx context.Context, srv store.Server) {
+	if shared, _ := h.sharesHostKey(srv); shared {
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	defer cancel()
 	c, err := h.dialRoot(ctx, srv.Host, srv.Port, srv.HostKey)
@@ -314,8 +326,23 @@ func (h *handler) deleteServer(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	var body struct {
+		ConfirmName string `json:"confirm_name"`
+	}
+	if !readJSON(w, r, &body) {
+		return
+	}
+	if strings.TrimSpace(body.ConfirmName) != s.Name {
+		writeErr(w, http.StatusBadRequest, wrongName(s.Name))
+		return
+	}
+	shared, err := h.sharesHostKey(s)
+	if err != nil {
+		h.internal(w, err)
+		return
+	}
 	cleaned := false
-	if c, err := h.d.Manager.Client(s.ID); err == nil {
+	if c, err := h.d.Manager.Client(s.ID); err == nil && !shared {
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 		cleaned = h.d.Installer.Uninstall(ctx, c) == nil
 		cancel()
@@ -327,9 +354,12 @@ func (h *handler) deleteServer(w http.ResponseWriter, r *http.Request) {
 	}
 	h.forgetContainers(s.ID)
 	msg := "서버 삭제"
-	if !cleaned {
+	switch {
+	case shared:
+		msg = "서버 삭제 (같은 서버의 다른 등록이 있어 정리 안 함)"
+	case !cleaned:
 		msg = "서버 삭제 (서버 정리 못 함)"
 	}
 	h.auditServer(s, msg)
-	writeJSON(w, http.StatusOK, map[string]bool{"cleaned": cleaned})
+	writeJSON(w, http.StatusOK, map[string]bool{"cleaned": cleaned, "shared": shared})
 }

@@ -21,15 +21,16 @@ import (
 var staticFiles embed.FS
 
 type Deps struct {
-	Store       *store.Store
-	Manager     *conn.Manager
-	Installer   *install.Installer
-	Sessions    *auth.Sessions
-	Limiter     *auth.Limiter
-	Sender      notify.Sender
-	Now         func() time.Time
-	LiveEvery   time.Duration
-	ConsoleIdle time.Duration
+	Store        *store.Store
+	Manager      *conn.Manager
+	Installer    *install.Installer
+	Sessions     *auth.Sessions
+	Limiter      *auth.Limiter
+	Sender       notify.Sender
+	Now          func() time.Time
+	LiveEvery    time.Duration
+	ConsoleIdle  time.Duration
+	SessionCheck time.Duration
 }
 
 type handler struct {
@@ -62,6 +63,9 @@ func New(d Deps) http.Handler {
 	}
 	if d.ConsoleIdle == 0 {
 		d.ConsoleIdle = 30 * time.Minute
+	}
+	if d.SessionCheck == 0 {
+		d.SessionCheck = 30 * time.Second
 	}
 	h := &handler{d: d, containers: map[int64]map[string]string{}}
 	api := http.NewServeMux()
