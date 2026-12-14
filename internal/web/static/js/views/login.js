@@ -1,7 +1,8 @@
 import { api } from '../api.js'
+import { html } from '../dom.js'
 
 export function render(el) {
-  el.innerHTML = `<div class="login">
+  el.innerHTML = html`<div class="login">
   <form class="pnl login-box">
     <div class="login-head">
       <span class="brand">server-hub</span>

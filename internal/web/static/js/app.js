@@ -1,7 +1,8 @@
+import { html } from './dom.js'
 import { render as login } from './views/login.js'
 
 const stub = title => el => {
-  el.innerHTML = '<div class="page"><section class="pnl stub"><h1 class="dh title">' + title + '</h1></section></div>'
+  el.innerHTML = html`<div class="page"><section class="pnl stub"><h1 class="dh title">${title}</h1></section></div>`
 }
 
 const routes = [
@@ -18,20 +19,25 @@ const routes = [
 
 const root = document.getElementById('app')
 let cleanup
+let visit = 0
 
-function route() {
-  Promise.resolve(cleanup).then(stop => typeof stop === 'function' && stop())
+async function route() {
+  const stop = cleanup
   cleanup = undefined
+  if (typeof stop === 'function') stop()
+  const current = ++visit
   const path = location.hash.slice(1) || '/'
-  for (const [pattern, render] of routes) {
-    const match = pattern.exec(path)
-    if (match) {
-      root.replaceChildren()
-      cleanup = render(root, { ...match.groups })
-      return
-    }
+  const hit = routes.find(([pattern]) => pattern.test(path))
+  if (!hit) {
+    location.replace('#/')
+    return
   }
-  location.replace('#/')
+  const [pattern, render] = hit
+  const view = document.createElement('div')
+  root.replaceChildren(view)
+  const done = await render(view, { ...pattern.exec(path).groups })
+  if (current === visit) cleanup = done
+  else if (typeof done === 'function') done()
 }
 
 addEventListener('hashchange', route)
