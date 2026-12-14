@@ -57,12 +57,22 @@ func TestDialPasswordTOFU(t *testing.T) {
 	}
 }
 
-func TestDialPinnedMismatch(t *testing.T) {
-	host, port := sshtest.Start(t, &sshtest.Server{Passwords: map[string]string{"root": "pw"}})
-	_, err := Dial(context.Background(), host, port, "root", Auth{Password: "pw"}, authorized(newSigner(t)))
-	if !errors.Is(err, ErrHostKeyMismatch) {
+func presented(t *testing.T, err error, hs ssh.Signer) {
+	t.Helper()
+	var hk *HostKeyMismatchError
+	if !errors.Is(err, ErrHostKeyMismatch) || !errors.As(err, &hk) {
 		t.Fatalf("err = %v", err)
 	}
+	if hk.HostKey != authorized(hs) || hk.Fingerprint != ssh.FingerprintSHA256(hs.PublicKey()) {
+		t.Fatalf("presented %+v", hk)
+	}
+}
+
+func TestDialPinnedMismatch(t *testing.T) {
+	hs := newSigner(t)
+	host, port := sshtest.Start(t, &sshtest.Server{Passwords: map[string]string{"root": "pw"}, HostSigner: hs})
+	_, err := Dial(context.Background(), host, port, "root", Auth{Password: "pw"}, authorized(newSigner(t)))
+	presented(t, err, hs)
 }
 
 func TestDialPinnedMatch(t *testing.T) {
@@ -248,9 +258,18 @@ func TestDialCtxDuringHandshake(t *testing.T) {
 }
 
 func TestDialPinnedKeyTypeAbsent(t *testing.T) {
-	host, port := sshtest.Start(t, &sshtest.Server{Passwords: map[string]string{"root": "pw"}, HostSigner: newECDSASigner(t)})
+	ec := newECDSASigner(t)
+	host, port := sshtest.Start(t, &sshtest.Server{Passwords: map[string]string{"root": "pw"}, HostSigner: ec})
 	_, err := Dial(context.Background(), host, port, "root", Auth{Password: "pw"}, authorized(newSigner(t)))
-	if !errors.Is(err, ErrHostKeyMismatch) {
-		t.Fatalf("err = %v", err)
+	presented(t, err, ec)
+}
+
+func TestDialNoAuthChecksPin(t *testing.T) {
+	hs := newSigner(t)
+	host, port := sshtest.Start(t, &sshtest.Server{Passwords: map[string]string{"root": "pw"}, HostSigner: hs})
+	if _, err := Dial(context.Background(), host, port, "root", Auth{}, authorized(hs)); !errors.Is(err, ErrAuth) {
+		t.Fatalf("matching pin: err = %v", err)
 	}
+	_, err := Dial(context.Background(), host, port, "root", Auth{}, authorized(newSigner(t)))
+	presented(t, err, hs)
 }

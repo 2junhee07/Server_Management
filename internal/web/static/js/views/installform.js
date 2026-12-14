@@ -71,6 +71,10 @@ export function installHtml(extra, user, cancelHref) {
   return html`<div class="inst">
   <form class="pnl inst-form" novalidate>
     <p class="er form-er" aria-live="polite"></p>
+    <div class="ask hk" hidden>
+      <span class="ask-text hk-text"></span>
+      <button class="ob sb ask-go hk-go" type="button">이 키로 설치</button>
+    </div>
     <fieldset class="inst-fs">
       ${extra}
       <label class="f">사용자<input class="in" name="user" value="${user}" placeholder="root" autocomplete="off" spellcheck="false"><span class="hint">root 또는 sudo 권한이 있는 계정을 넣으세요. 설치가 끝나면 hub는 root로 키 접속해요.</span>${errSpan('user')}</label>
@@ -96,14 +100,16 @@ export function installHtml(extra, user, cancelHref) {
 </div>`
 }
 
-export function wireInstall(box, { path, fields, doneText }) {
+export function wireInstall(box, { path, fields, doneText, onDone }) {
   const form = box.querySelector('.inst-form')
   const f = form.elements
   const fs = form.querySelector('.inst-fs')
   const top = form.querySelector('.form-er')
   const items = box.querySelectorAll('.step')
   const result = box.querySelector('.inst-result')
+  const ask = form.querySelector('.hk')
   let controller = null
+  let pending = null
 
   const keyMode = () => f.auth.value === 'key'
   const focusSecret = () => (keyMode() ? f.private_key : f.password).focus()
@@ -119,10 +125,15 @@ export function wireInstall(box, { path, fields, doneText }) {
     f.sudo_password.value = ''
     f.key_file.value = ''
   }
+  const hideAsk = () => {
+    pending = null
+    ask.hidden = true
+  }
   const reset = () => {
     paint(startProgress())
     result.replaceChildren()
     top.textContent = ''
+    hideAsk()
   }
 
   const run = async body => {
@@ -144,7 +155,14 @@ export function wireInstall(box, { path, fields, doneText }) {
       if (!streamed) {
         top.textContent = err.error
         fs.disabled = false
-        focusSecret()
+        if (err.status === 409 && err.host_key_fingerprint) {
+          pending = { ...body, accept_host_key: err.host_key_fingerprint }
+          ask.querySelector('.hk-text').textContent = '새 호스트 키 ' + err.host_key_fingerprint
+          ask.hidden = false
+          ask.querySelector('.hk-go').focus()
+        } else {
+          focusSecret()
+        }
         return
       }
       p = progress(p, { error: err.error })
@@ -153,6 +171,7 @@ export function wireInstall(box, { path, fields, doneText }) {
     }
     paint(p)
     if (p.done) {
+      if (onDone) onDone(body)
       result.innerHTML = html`<div class="inst-done"><span>${doneText(body)}</span><a href="#/">대시보드에서 보기</a></div>`
       result.querySelector('a').focus()
     } else {
@@ -167,7 +186,13 @@ export function wireInstall(box, { path, fields, doneText }) {
     box.querySelector('.auth-key').hidden = !keyMode()
   })
   clearErrorOnInput(form)
-  form.addEventListener('input', () => (top.textContent = ''))
+  form.addEventListener('input', () => {
+    top.textContent = ''
+    hideAsk()
+  })
+  ask.querySelector('.hk-go').addEventListener('click', () => {
+    if (pending && !fs.disabled) run(pending)
+  })
   f.key_file.addEventListener('change', async () => {
     const file = f.key_file.files[0]
     f.key_file.value = ''

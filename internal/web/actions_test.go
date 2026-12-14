@@ -93,7 +93,7 @@ func fakeHost(user, cmd string, stdin io.Reader, stdout, stderr io.Writer) int {
 	io.Copy(io.Discard, stdin)
 	switch {
 	case strings.HasPrefix(cmd, "uname -m;"):
-		fmt.Fprint(stdout, "x86_64\nsystemd=yes\n0\n")
+		fmt.Fprint(stdout, "x86_64\nsystemd=yes\n0\nagent=no\n")
 	case cmd == "uname -m":
 		fmt.Fprintln(stdout, "x86_64")
 	case cmd == agentCmd+" version":
@@ -683,15 +683,42 @@ func TestReinstall(t *testing.T) {
 	checkNoLeaks(t)
 	e := newEnv(t, true)
 	r := e.withSSH(&sshtest.Server{Passwords: map[string]string{"root": sshPassword}}, true)
-	id, err := e.st.CreateServer(store.Server{Name: "db-01", Group: "prod", Host: r.addr, Port: r.port, User: "ubuntu", HostKey: "ssh-ed25519 AAAAold"})
+	var sent []sshx.Auth
+	r.inst.Dial = func(ctx context.Context, host string, port int, user string, a sshx.Auth, pinned string) (*sshx.Client, error) {
+		sent = append(sent, a)
+		return sshx.Dial(ctx, host, port, user, a, pinned)
+	}
+	id, err := e.st.CreateServer(store.Server{Name: "db-01", Group: "prod", Host: r.addr, Port: r.port, User: "ubuntu", HostKey: authorizedKey(newSigner(t).PublicKey())})
 	if err != nil {
 		t.Fatal(err)
 	}
+	before, _ := e.st.GetServer(id)
 	c, path := e.session(), "/api/servers/"+itoa(id)+"/reinstall"
 	expect(t, e.do("POST", path, `{"user":"Root","password":"x"}`, c), 400, "사용자 형식이 맞지 않아요.")
 	expect(t, e.do("POST", path, `{"user":"root"}`, c), 400, "비밀번호나 개인 키를 입력하세요.")
-	lines := streamLines(t, e.do("POST", path, `{"user":"root","password":"`+sshPassword+`"}`, c))
+	body := `{"user":"root","password":"` + sshPassword + `"`
 	fp := ssh.FingerprintSHA256(r.host.PublicKey())
+	for _, accept := range []string{"", `,"accept_host_key":"SHA256:wrong"`} {
+		w := e.do("POST", path, body+accept+"}", c)
+		expect(t, w, 409, "호스트 키가 달라졌어요. 새 키가 맞는지 확인해 주세요.")
+		if got := decode[struct {
+			FP string `json:"host_key_fingerprint"`
+		}](t, w).FP; got != fp {
+			t.Fatalf("fingerprint %q want %q", got, fp)
+		}
+	}
+	for _, a := range sent {
+		if a.Password != "" || a.PrivateKey != nil || a.Signer != nil {
+			t.Fatalf("credential sent to a changed host key: %+v", a)
+		}
+	}
+	if got := r.srv.Cmds(); len(got) != 0 {
+		t.Fatalf("remote commands after 409: %q", got)
+	}
+	if s, _ := e.st.GetServer(id); s != before || len(e.events("audit")) != 0 {
+		t.Fatalf("409 changed the row: %+v", s)
+	}
+	lines := streamLines(t, e.do("POST", path, body+`,"accept_host_key":"`+fp+`"}`, c))
 	if last := lines[len(lines)-1]; !last.Done || last.ServerID != id || last.HostKeyFingerprint != fp || len(lines) != 11 {
 		t.Fatalf("lines %+v", lines)
 	}
@@ -701,6 +728,15 @@ func TestReinstall(t *testing.T) {
 		t.Fatalf("server %+v %v", s, err)
 	}
 	e.serverAudit(id, "db-01", "서버 재설치")
+	lines = streamLines(t, e.do("POST", path, body+"}", c))
+	if last := lines[len(lines)-1]; !last.Done || len(lines) != 11 {
+		t.Fatalf("reinstall with the saved key: %+v", lines)
+	}
+	gone, err := e.st.CreateServer(store.Server{Name: "gone", Host: "127.0.0.1", Port: closedPort(t), User: "root", HostKey: s.HostKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect(t, e.do("POST", "/api/servers/"+itoa(gone)+"/reinstall", body+"}", c), 502, "연결 안 됨")
 }
 
 func TestReinstallAgent(t *testing.T) {

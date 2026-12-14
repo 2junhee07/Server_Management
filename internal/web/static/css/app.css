@@ -316,6 +316,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .auth-label{color:var(--label)}
 .auth-box{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:#000}
 .ask.hk{margin:0}
+.inst-form .ask.hk{margin:0 0 16px}
 .hk-text{overflow-wrap:anywhere}
 .danger-zone{display:flex;flex-direction:column;gap:12px;padding:18px;border-radius:12px;border:1px solid var(--red-line)}
 .danger-zone h2{margin:0;font-size:14px;font-weight:600;color:var(--red)}

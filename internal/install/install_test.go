@@ -30,11 +30,11 @@ const (
 )
 
 const (
-	litCheck       = `uname -m; command -v systemctl >/dev/null && echo systemd=yes || echo systemd=no; id -u`
+	litCheck       = `uname -m; command -v systemctl >/dev/null && echo systemd=yes || echo systemd=no; id -u; [ -e /usr/local/bin/server-hub-agent ] && echo agent=yes || echo agent=no`
 	litVersion     = `/usr/local/bin/server-hub-agent version`
 	litStream      = `/usr/local/bin/server-hub-agent stream`
 	litUpload      = `'t=$(mktemp /usr/local/bin/.server-hub-agent.XXXXXX) && cat > "$t" && [ "$(wc -c < "$t")" -eq 1234567 ] && chmod 755 "$t" && mv "$t" /usr/local/bin/server-hub-agent || { rm -f "$t"; exit 1; }'`
-	litAddKey      = `'IFS= read -r K && umask 077 && mkdir -p /root/.ssh && touch /root/.ssh/authorized_keys && chmod 700 /root/.ssh && chmod 600 /root/.ssh/authorized_keys && f=/root/.ssh/authorized_keys && (grep -qxF "$K" "$f" || { [ ! -s "$f" ] || [ -z "$(tail -c1 "$f")" ] || echo >> "$f"; printf '\''%s\n'\'' "$K" >> "$f"; })'`
+	litAddKey      = `'IFS= read -r K && umask 077 && mkdir -p /root/.ssh && touch /root/.ssh/authorized_keys && chmod 700 /root/.ssh && chmod 600 /root/.ssh/authorized_keys && f=/root/.ssh/authorized_keys && (grep -qxF "$K" "$f" || { [ ! -s "$f" ] || [ -z "$(tail -c1 "$f")" ] || echo >> "$f"; printf '\''%s\n'\'' "$K" >> "$f" && echo added; })'`
 	litRemoveKey   = `'IFS= read -r K && f=/root/.ssh/authorized_keys && if [ -f "$f" ]; then t=$(mktemp /root/.ssh/.authorized_keys.XXXXXX) && { grep -vxF "$K" "$f" > "$t"; rc=$?; if [ $rc -le 1 ]; then mv -f "$t" "$f"; else rm -f "$t"; false; fi; }; fi'`
 	litRemoveAgent = `'rm -f /usr/local/bin/server-hub-agent'`
 )
@@ -103,7 +103,11 @@ func (f *fakeRemote) handle(user, cmd string, stdin io.Reader, stdout, stderr io
 		if user == "root" {
 			uid = "0"
 		}
-		fmt.Fprintf(stdout, "x86_64\nsystemd=yes\n%s\n", uid)
+		agent := "agent=no"
+		if f.agent != nil {
+			agent = "agent=yes"
+		}
+		fmt.Fprintf(stdout, "x86_64\nsystemd=yes\n%s\n%s\n", uid, agent)
 	case "true":
 	case "uname -m":
 		fmt.Fprintln(stdout, "x86_64")
@@ -127,6 +131,7 @@ func (f *fakeRemote) handle(user, cmd string, stdin io.Reader, stdout, stderr io
 		}
 		if k := firstLine(); !slices.Contains(f.keys, k) {
 			f.keys = append(f.keys, k)
+			fmt.Fprintln(stdout, "added")
 		}
 	case removeKeyScript:
 		if !root {
@@ -366,7 +371,7 @@ func TestInstallNoSudo(t *testing.T) {
 		t.Fatal("sudo -S probe not tried")
 	}
 	for _, c := range calls {
-		if strings.Contains(c.cmd, "server-hub-agent") {
+		if c.cmd != checkScript && strings.Contains(c.cmd, "server-hub-agent") {
 			t.Fatalf("step 3 ran: %q", c.cmd)
 		}
 	}
@@ -423,6 +428,70 @@ func TestInstallCancelRollsBack(t *testing.T) {
 	}
 	if agent != nil || len(keys) != 0 {
 		t.Fatalf("not rolled back: agent %d bytes, keys %q", len(agent), keys)
+	}
+}
+
+func TestRollbackKeepsWhatExisted(t *testing.T) {
+	cases := []struct {
+		name     string
+		f        *fakeRemote
+		refused  bool
+		cancelAt int
+		step     int
+	}{
+		{"upload fails", &fakeRemote{sudoPW: pw, failUpload: true}, false, 0, 3},
+		{"cancelled", &fakeRemote{sudoPW: pw}, false, 4, 5},
+		{"root refused", &fakeRemote{sudoPW: pw}, true, 0, 5},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRig(t, tc.f, &sshtest.Server{Passwords: map[string]string{"ubuntu": pw}}, tc.refused)
+			tc.f.agent = []byte("running agent")
+			tc.f.keys = []string{"ssh-ed25519 AAAAadmin admin", r.in.HubPubKey}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			_, err := r.in.Install(ctx, Request{Host: r.host, Port: r.port, User: "ubuntu", Password: pw}, func(e Event) {
+				r.events = append(r.events, e)
+				if e.Step == tc.cancelAt && e.State == "ok" {
+					cancel()
+				}
+			})
+			if e := r.last(); err == nil || e.Step != tc.step || e.State != "fail" {
+				t.Fatalf("err = %v, last event = %+v", err, e)
+			}
+			agent, keys, calls := tc.f.snapshot()
+			for _, c := range calls {
+				if strings.HasSuffix(c.cmd, shQuote(removeKeyScript)) || strings.HasSuffix(c.cmd, shQuote(removeAgentScript)) {
+					t.Fatalf("rollback ran %q", c.cmd)
+				}
+			}
+			if agent == nil || !slices.Equal(keys, []string{"ssh-ed25519 AAAAadmin admin", r.in.HubPubKey}) {
+				t.Fatalf("existing install damaged: agent %d bytes, keys %q", len(agent), keys)
+			}
+		})
+	}
+}
+
+func TestInstallPinnedHostKey(t *testing.T) {
+	hs := newSigner(t)
+	f := &fakeRemote{}
+	r := newRig(t, f, &sshtest.Server{Passwords: map[string]string{"root": pw}, HostSigner: hs}, false)
+	_, err := r.install(context.Background(), Request{User: "root", Password: pw, HostKey: authorized(newSigner(t).PublicKey())})
+	const msg = "호스트 키가 달라요. 중간에서 다른 서버가 응답했을 수 있어요."
+	if err == nil || err.Error() != msg {
+		t.Fatalf("err = %v", err)
+	}
+	if e := r.last(); e != (Event{1, "fail", msg}) {
+		t.Fatalf("last event = %+v", e)
+	}
+	if got := r.srv.Cmds(); len(got) != 0 {
+		t.Fatalf("cmds after mismatch: %q", got)
+	}
+	if _, err := r.install(context.Background(), Request{User: "root", Password: pw, HostKey: authorized(hs.PublicKey())}); err != nil {
+		t.Fatal(err)
+	}
+	if d := r.dials[1]; d.pinned != authorized(hs.PublicKey()) {
+		t.Fatalf("step 1 dial = %+v", d)
 	}
 }
 
@@ -569,13 +638,22 @@ func TestScriptsRealShell(t *testing.T) {
 		t.Fatal(err)
 	}
 	keysFile := filepath.Join(sshDir, "authorized_keys")
-	sh := func(script, stdin string, env ...string) error {
+	sh := func(script, stdin string, env ...string) (string, error) {
 		script = strings.ReplaceAll(script, "/root/.ssh", sshDir)
 		script = strings.ReplaceAll(script, "/usr/local/bin", binDir)
 		cmd := exec.Command("/bin/sh", "-c", script)
 		cmd.Stdin = strings.NewReader(stdin)
 		cmd.Env = append(os.Environ(), env...)
-		return cmd.Run()
+		out, err := cmd.Output()
+		return string(out), err
+	}
+	agentLine := func() string {
+		out, err := sh(checkScript, "")
+		if err != nil {
+			t.Fatal("check:", err)
+		}
+		f := strings.Fields(out)
+		return f[len(f)-1]
 	}
 	read := func() string {
 		b, err := os.ReadFile(keysFile)
@@ -596,9 +674,10 @@ func TestScriptsRealShell(t *testing.T) {
 	}
 	const hub, admin, other = "ssh-ed25519 AAAAhub server-hub", "ssh-ed25519 AAAAadmin admin@laptop", "ssh-rsa AAAAother x"
 
-	for range 2 {
-		if err := sh(addKeyScript, hub+"\n"); err != nil {
-			t.Fatal("add:", err)
+	for i, want := range []string{"added\n", ""} {
+		out, err := sh(addKeyScript, hub+"\n")
+		if err != nil || out != want {
+			t.Fatalf("add %d: %q, %v", i, out, err)
 		}
 	}
 	if got := read(); got != hub+"\n" {
@@ -606,7 +685,7 @@ func TestScriptsRealShell(t *testing.T) {
 	}
 
 	write(admin)
-	if err := sh(addKeyScript, hub+"\n"); err != nil {
+	if _, err := sh(addKeyScript, hub+"\n"); err != nil {
 		t.Fatal("add:", err)
 	}
 	if got := read(); got != admin+"\n"+hub+"\n" {
@@ -614,7 +693,7 @@ func TestScriptsRealShell(t *testing.T) {
 	}
 
 	write(admin + "\n" + hub + "\n" + other + "\n")
-	if err := sh(removeKeyScript, hub+"\n"); err != nil {
+	if _, err := sh(removeKeyScript, hub+"\n"); err != nil {
 		t.Fatal("remove:", err)
 	}
 	if got := read(); got != admin+"\n"+other+"\n" {
@@ -623,7 +702,7 @@ func TestScriptsRealShell(t *testing.T) {
 	noTemp("remove")
 
 	write(admin + "\n" + hub + "\n")
-	if err := sh(removeKeyScript, hub+"\n", "PATH="+fakeBinDir+":"+os.Getenv("PATH")); err == nil {
+	if _, err := sh(removeKeyScript, hub+"\n", "PATH="+fakeBinDir+":"+os.Getenv("PATH")); err == nil {
 		t.Fatal("remove with failing grep: want non-zero exit")
 	}
 	if got := read(); got != admin+"\n"+hub+"\n" {
@@ -634,18 +713,24 @@ func TestScriptsRealShell(t *testing.T) {
 	if err := os.Remove(keysFile); err != nil {
 		t.Fatal(err)
 	}
-	if err := sh(removeKeyScript, hub+"\n"); err != nil {
+	if _, err := sh(removeKeyScript, hub+"\n"); err != nil {
 		t.Fatal("remove on missing file:", err)
 	}
 
-	if err := sh(fmt.Sprintf(uploadScript, 5), "1234"); err == nil {
+	if got := agentLine(); got != "agent=no" {
+		t.Fatalf("check before upload: %q", got)
+	}
+	if _, err := sh(fmt.Sprintf(uploadScript, 5), "1234"); err == nil {
 		t.Fatal("upload with wrong size: want non-zero exit")
 	}
 	if ents, _ := os.ReadDir(binDir); len(ents) != 0 {
 		t.Fatalf("upload with wrong size left %v", ents)
 	}
-	if err := sh(fmt.Sprintf(uploadScript, 4), "1234"); err != nil {
+	if _, err := sh(fmt.Sprintf(uploadScript, 4), "1234"); err != nil {
 		t.Fatal("upload:", err)
+	}
+	if got := agentLine(); got != "agent=yes" {
+		t.Fatalf("check after upload: %q", got)
 	}
 	ents, _ := os.ReadDir(binDir)
 	b, _ := os.ReadFile(filepath.Join(binDir, "server-hub-agent"))

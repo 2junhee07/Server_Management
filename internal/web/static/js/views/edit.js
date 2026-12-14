@@ -222,5 +222,9 @@ export async function render(el, { id }) {
     path: '/api/servers/' + s.id + '/reinstall',
     fields: () => ({}),
     doneText: () => s.name + ' 다시 설정됨. 첫 데이터 들어오는 중.',
+    onDone: body => {
+      f.user.value = body.user
+      s = { ...s, user: body.user }
+    },
   })
 }

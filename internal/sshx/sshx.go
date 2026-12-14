@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -37,6 +38,15 @@ type RunError struct {
 }
 
 func (e *RunError) Error() string { return fmt.Sprintf("exit %d: %s", e.Code, e.Stderr) }
+
+type HostKeyMismatchError struct {
+	HostKey     string
+	Fingerprint string
+}
+
+func (e *HostKeyMismatchError) Error() string { return ErrHostKeyMismatch.Error() }
+
+func (e *HostKeyMismatchError) Unwrap() error { return ErrHostKeyMismatch }
 
 func Fingerprint(authorizedKey string) string {
 	k, _, _, _, err := ssh.ParseAuthorizedKey([]byte(authorizedKey))
@@ -100,21 +110,21 @@ func Dial(ctx context.Context, host string, port int, user string, a Auth, pinne
 			return nil
 		},
 	}
+	cfg.HostKeyAlgorithms = []string{ssh.KeyAlgoED25519, ssh.KeyAlgoECDSA256, ssh.KeyAlgoECDSA384,
+		ssh.KeyAlgoECDSA521, ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256}
 	if pinned != "" {
 		pk, _, _, _, perr := ssh.ParseAuthorizedKey([]byte(pinned))
 		if perr != nil {
 			return nil, ErrHostKeyMismatch
 		}
+		first := []string{pk.Type()}
 		if pk.Type() == ssh.KeyAlgoRSA {
-			cfg.HostKeyAlgorithms = []string{ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256}
-		} else {
-			cfg.HostKeyAlgorithms = []string{pk.Type()}
+			first = []string{ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256}
 		}
-	} else {
-		cfg.HostKeyAlgorithms = []string{ssh.KeyAlgoED25519, ssh.KeyAlgoECDSA256, ssh.KeyAlgoECDSA384,
-			ssh.KeyAlgoECDSA521, ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256}
+		rest := slices.DeleteFunc(cfg.HostKeyAlgorithms, func(a string) bool { return slices.Contains(first, a) })
+		cfg.HostKeyAlgorithms = append(first, rest...)
 	}
-	nc, err := (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
+	nc, err := (&net.Dialer{Timeout: 10 * time.Second}).DialContext(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
 	if err != nil {
 		return nil, err
 	}
@@ -130,7 +140,7 @@ func Dial(ctx context.Context, host string, port int, user string, a Auth, pinne
 		var algErr *ssh.AlgorithmNegotiationError
 		switch {
 		case mismatch:
-			return nil, ErrHostKeyMismatch
+			return nil, &HostKeyMismatchError{HostKey: hostKey, Fingerprint: fp}
 		case pinned != "" && errors.As(err, &algErr) && algErr.What == "host key":
 			return nil, ErrHostKeyMismatch
 		case ctx.Err() != nil:

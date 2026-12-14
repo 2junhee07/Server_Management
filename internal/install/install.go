@@ -22,6 +22,7 @@ type Request struct {
 	User, Password    string
 	PrivateKey        []byte
 	SudoPassword      string
+	HostKey           string
 }
 
 type Event struct {
@@ -72,18 +73,18 @@ type privRunner struct {
 	pwLine []byte
 }
 
-func (p privRunner) run(ctx context.Context, script string, stdin []byte) error {
+func (p privRunner) run(ctx context.Context, script string, stdin []byte) ([]byte, error) {
 	if p.pwLine != nil {
 		stdin = append(append([]byte(nil), p.pwLine...), stdin...)
 	}
-	_, err := p.c.Run(ctx, p.prefix+shQuote(script), stdin)
-	return err
+	return p.c.Run(ctx, p.prefix+shQuote(script), stdin)
 }
 
 func (in *Installer) Install(ctx context.Context, req Request, emit func(Event)) (Result, error) {
 	var (
-		step int
-		p    privRunner
+		step               int
+		p                  privRunner
+		hadAgent, addedKey bool
 	)
 	hide := func(s string) string { return redact(s, req.Password, req.SudoPassword) }
 	begin := func(n int) { step = n; emit(Event{Step: n, State: "run"}) }
@@ -94,7 +95,7 @@ func (in *Installer) Install(ctx context.Context, req Request, emit func(Event))
 			d = msgCancelled
 		}
 		if step >= 3 {
-			in.rollback(ctx, p, step >= 4)
+			in.rollback(ctx, p, addedKey, !hadAgent)
 		}
 		emit(Event{Step: step, State: "fail", Detail: d})
 		if cerr != nil {
@@ -104,8 +105,10 @@ func (in *Installer) Install(ctx context.Context, req Request, emit func(Event))
 	}
 
 	begin(1)
-	uc, err := in.Dial(ctx, req.Host, req.Port, req.User, sshx.Auth{Password: req.Password, PrivateKey: req.PrivateKey}, "")
+	uc, err := in.Dial(ctx, req.Host, req.Port, req.User, sshx.Auth{Password: req.Password, PrivateKey: req.PrivateKey}, req.HostKey)
 	switch {
+	case errors.Is(err, sshx.ErrHostKeyMismatch):
+		return fail(msgHostKeyDiffs)
 	case errors.Is(err, sshx.ErrAuth):
 		return fail(msgAuthRefused)
 	case err != nil && strings.HasPrefix(err.Error(), "개인 키에 암호"):
@@ -122,9 +125,10 @@ func (in *Installer) Install(ctx context.Context, req Request, emit func(Event))
 		return fail("서버 확인 실패: " + hide(err.Error()))
 	}
 	f := strings.Fields(string(out))
-	if len(f) != 3 {
+	if len(f) != 4 {
 		return fail("서버 확인 결과를 읽을 수 없어요")
 	}
+	hadAgent = f[3] == "agent=yes"
 	if f[1] != "systemd=yes" {
 		return fail(msgNoSystemd)
 	}
@@ -136,7 +140,7 @@ func (in *Installer) Install(ctx context.Context, req Request, emit func(Event))
 	p = privRunner{c: uc, prefix: asRoot}
 	if f[2] != "0" {
 		p, who = privRunner{c: uc, prefix: sudoNopass}, "sudo 됨"
-		if err := p.run(ctx, "true", nil); err != nil {
+		if _, err := p.run(ctx, "true", nil); err != nil {
 			if !errors.As(err, new(*sshx.RunError)) {
 				return fail("서버 확인 실패: " + hide(err.Error()))
 			}
@@ -144,8 +148,11 @@ func (in *Installer) Install(ctx context.Context, req Request, emit func(Event))
 			if len(req.PrivateKey) > 0 {
 				sudoPW = req.SudoPassword
 			}
+			if sudoPW == "" {
+				return fail(msgNoSudo)
+			}
 			p = privRunner{c: uc, prefix: sudoPass, pwLine: []byte(sudoPW + "\n")}
-			if sudoPW == "" || p.run(ctx, "true", nil) != nil {
+			if _, err := p.run(ctx, "true", nil); err != nil {
 				return fail(msgNoSudo)
 			}
 		}
@@ -155,7 +162,7 @@ func (in *Installer) Install(ctx context.Context, req Request, emit func(Event))
 	begin(3)
 	bin, err := in.Agent(arch)
 	if err == nil {
-		err = p.run(ctx, fmt.Sprintf(uploadScript, len(bin)), bin)
+		_, err = p.run(ctx, fmt.Sprintf(uploadScript, len(bin)), bin)
 	}
 	if err == nil {
 		out, err = uc.Run(ctx, agentPath+" version", nil)
@@ -169,7 +176,14 @@ func (in *Installer) Install(ctx context.Context, req Request, emit func(Event))
 	ok(fmt.Sprintf("server-hub-agent %s (%.1f MB)", in.AgentVersion, float64(len(bin))/1e6))
 
 	begin(4)
-	if err := p.run(ctx, addKeyScript, []byte(in.HubPubKey+"\n")); err != nil {
+	keyCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	out, err = p.run(keyCtx, addKeyScript, []byte(in.HubPubKey+"\n"))
+	cancel()
+	addedKey = err == nil && strings.TrimSpace(string(out)) == "added"
+	if err == nil {
+		err = ctx.Err()
+	}
+	if err != nil {
 		return fail("hub 키 등록 실패: " + hide(err.Error()))
 	}
 	ok("root의 authorized_keys에 hub 공개 키 추가")
@@ -196,14 +210,16 @@ func (in *Installer) Install(ctx context.Context, req Request, emit func(Event))
 	return Result{HostKey: uc.HostKey, Fingerprint: uc.Fingerprint, Arch: arch, AgentVersion: in.AgentVersion, Sys: sys}, nil
 }
 
-func (in *Installer) rollback(ctx context.Context, p privRunner, removeKey bool) {
+func (in *Installer) rollback(ctx context.Context, p privRunner, removeKey, removeAgent bool) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
 	defer cancel()
 
 	if removeKey {
 		p.run(ctx, removeKeyScript, []byte(in.HubPubKey+"\n"))
 	}
-	p.run(ctx, removeAgentScript, nil)
+	if removeAgent {
+		p.run(ctx, removeAgentScript, nil)
+	}
 }
 
 func firstReport(ctx context.Context, c *sshx.Client) (proto.SysInfo, error) {
@@ -265,7 +281,7 @@ func (in *Installer) UploadAgent(ctx context.Context, root *sshx.Client) (string
 	if err != nil {
 		return "", err
 	}
-	if err := (privRunner{c: root, prefix: asRoot}).run(ctx, fmt.Sprintf(uploadScript, len(bin)), bin); err != nil {
+	if _, err := (privRunner{c: root, prefix: asRoot}).run(ctx, fmt.Sprintf(uploadScript, len(bin)), bin); err != nil {
 		return "", err
 	}
 	return arch, nil
@@ -273,8 +289,8 @@ func (in *Installer) UploadAgent(ctx context.Context, root *sshx.Client) (string
 
 func (in *Installer) Uninstall(ctx context.Context, root *sshx.Client) error {
 	p := privRunner{c: root, prefix: asRoot}
-	err := p.run(ctx, removeKeyScript, []byte(in.HubPubKey+"\n"))
-	if err2 := p.run(ctx, removeAgentScript, nil); err == nil {
+	_, err := p.run(ctx, removeKeyScript, []byte(in.HubPubKey+"\n"))
+	if _, err2 := p.run(ctx, removeAgentScript, nil); err == nil {
 		err = err2
 	}
 	return err

@@ -19,6 +19,7 @@ const (
 	msgNameTaken  = "이미 있는 이름이에요."
 	msgDupServer  = "이미 등록된 서버예요"
 	msgConfirmKey = "호스트 키를 확인해 주세요."
+	msgKeyChanged = "호스트 키가 달라졌어요. 새 키가 맞는지 확인해 주세요."
 )
 
 func (h *handler) conflict(id int64, f serverFields) (string, error) {
@@ -165,7 +166,8 @@ func (h *handler) reinstall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		User string `json:"user"`
+		User          string `json:"user"`
+		AcceptHostKey string `json:"accept_host_key"`
 		credentials
 	}
 	if !readJSON(w, r, &body) {
@@ -175,8 +177,27 @@ func (h *handler) reinstall(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, msg)
 		return
 	}
-	f := serverFields{Name: s.Name, Group: s.Group, Host: s.Host, Port: s.Port, User: body.User}
-	h.streamInstall(w, r, installRequest(f, body.credentials), func(res install.Result) any {
+	req := installRequest(serverFields{Name: s.Name, Group: s.Group, Host: s.Host, Port: s.Port, User: body.User}, body.credentials)
+	req.HostKey = s.HostKey
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	c, err := h.d.Installer.Dial(ctx, s.Host, s.Port, body.User, sshx.Auth{}, s.HostKey)
+	cancel()
+	if err == nil {
+		c.Close()
+	}
+	var changed *sshx.HostKeyMismatchError
+	switch {
+	case errors.As(err, &changed):
+		if body.AcceptHostKey != changed.Fingerprint {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": msgKeyChanged, "host_key_fingerprint": changed.Fingerprint})
+			return
+		}
+		req.HostKey = changed.HostKey
+	case err != nil && !errors.Is(err, sshx.ErrAuth):
+		writeErr(w, http.StatusBadGateway, conn.DialErrText(err))
+		return
+	}
+	h.streamInstall(w, r, req, func(res install.Result) any {
 		s.HostKey, s.User = res.HostKey, body.User
 		if err := h.d.Store.UpdateServer(s); err != nil {
 			log.Printf("web: server %d: save reinstall: %v", s.ID, err)
