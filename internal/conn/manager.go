@@ -58,13 +58,15 @@ type entry struct {
 	prev    *proto.Sample
 	client  *sshx.Client
 	cancel  context.CancelFunc
+	gen     int
+	offGen  int
 }
 
 type Manager struct {
 	d        Deps
 	tick     time.Duration
 	watchdog time.Duration
-	wait     func(context.Context, time.Duration) bool
+	wait     func(context.Context, time.Duration)
 
 	wg      sync.WaitGroup
 	mu      sync.Mutex
@@ -86,14 +88,12 @@ func New(d Deps) *Manager {
 		entries: map[int64]*entry{}, th: rules.DefaultThresholds}
 }
 
-func sleepCtx(ctx context.Context, d time.Duration) bool {
+func sleepCtx(ctx context.Context, d time.Duration) {
 	t := time.NewTimer(d)
 	defer t.Stop()
 	select {
 	case <-ctx.Done():
-		return false
 	case <-t.C:
-		return true
 	}
 }
 
@@ -143,6 +143,7 @@ func (m *Manager) Update(s store.Server) {
 		return
 	}
 	e.cancel()
+	e.client = nil
 	e.srv, e.live.Name = s, s.Name
 	m.spawn(e)
 }
@@ -186,6 +187,7 @@ func (m *Manager) MarkPoweredOff(id int64) error {
 		return store.ErrNotFound
 	}
 	e.tracker.PoweredOff = true
+	e.offGen = e.gen
 	return m.d.Store.SetPoweredOff(id, true)
 }
 
@@ -234,14 +236,12 @@ func (m *Manager) mutate(ctx context.Context, f func()) {
 func (m *Manager) run(ctx context.Context, e *entry, srv store.Server) {
 	defer m.wg.Done()
 	var backoff time.Duration
-	for {
+	for ctx.Err() == nil {
 		if m.connect(ctx, e, srv) {
 			backoff = 0
 		}
 		backoff = nextBackoff(backoff)
-		if !m.wait(ctx, backoff) {
-			return
-		}
+		m.wait(ctx, backoff)
 	}
 }
 
@@ -264,7 +264,11 @@ func (m *Manager) connect(ctx context.Context, e *entry, srv store.Server) (samp
 	defer c.Close()
 	stop := context.AfterFunc(ctx, func() { c.Close() })
 	defer stop()
-	m.mutate(ctx, func() { e.client = c })
+	gen := 0
+	m.mutate(ctx, func() {
+		e.gen++
+		e.client, e.prev, gen = c, nil, e.gen
+	})
 	defer func() {
 		m.mu.Lock()
 		if e.client == c {
@@ -272,17 +276,24 @@ func (m *Manager) connect(ctx context.Context, e *entry, srv store.Server) (samp
 		}
 		m.mu.Unlock()
 	}()
-	out, err := c.Run(ctx, agentPath+" version", nil)
+	versionCtx, cancel := context.WithTimeout(ctx, m.watchdog)
+	defer cancel()
+	out, err := c.Run(versionCtx, agentPath+" version", nil)
+	if versionCtx.Err() != nil {
+		return false
+	}
 	if err != nil || strings.TrimSpace(string(out)) != m.d.AgentVersion {
 		if _, err := m.d.Installer.UploadAgent(ctx, c); err != nil {
 			m.mutate(ctx, func() { e.live.Err = "에이전트 올리기 실패" })
 			return false
 		}
 	}
-	return m.stream(ctx, e, c)
+	return m.stream(ctx, e, c, gen)
 }
 
-func (m *Manager) stream(ctx context.Context, e *entry, c *sshx.Client) (sampled bool) {
+func (m *Manager) stream(ctx context.Context, e *entry, c *sshx.Client, gen int) (sampled bool) {
+	watchdog := time.AfterFunc(m.watchdog, func() { c.Close() })
+	defer watchdog.Stop()
 	s, err := c.NewSession()
 	if err != nil {
 		return false
@@ -300,8 +311,6 @@ func (m *Manager) stream(ctx context.Context, e *entry, c *sshx.Client) (sampled
 	if err := s.Start(agentPath + " stream"); err != nil {
 		return false
 	}
-	watchdog := time.AfterFunc(m.watchdog, func() { c.Close() })
-	defer watchdog.Stop()
 	sc := bufio.NewScanner(stdout)
 	sc.Buffer(nil, 1<<20)
 	for sc.Scan() {
@@ -314,7 +323,8 @@ func (m *Manager) stream(ctx context.Context, e *entry, c *sshx.Client) (sampled
 		case l.Type == "sysinfo" && l.Sys != nil:
 			m.mutate(ctx, func() { m.setSys(e, l.Sys) })
 		case l.Type == "sample" && l.Sample != nil:
-			m.mutate(ctx, func() { m.observe(e, l.Sample) })
+			now := m.d.Now()
+			m.mutate(ctx, func() { m.observe(e, l.Sample, gen, now) })
 			sampled = true
 		}
 	}
@@ -339,8 +349,7 @@ func diskPct(ds []proto.Disk) float64 {
 	return pct
 }
 
-func (m *Manager) observe(e *entry, s *proto.Sample) {
-	now := m.d.Now()
+func (m *Manager) observe(e *entry, s *proto.Sample, gen int, now time.Time) {
 	var rx, tx float64
 	if p := e.prev; p != nil {
 		dt := time.Duration(s.TS-p.TS) * time.Second
@@ -357,7 +366,7 @@ func (m *Manager) observe(e *entry, s *proto.Sample) {
 			log.Printf("conn: server %d: save minute row: %v", id, err)
 		}
 	}
-	if e.tracker.PoweredOff {
+	if e.tracker.PoweredOff && gen > e.offGen {
 		e.tracker.PoweredOff = false
 		if err := m.d.Store.SetPoweredOff(id, false); err != nil {
 			log.Printf("conn: server %d: clear powered off: %v", id, err)

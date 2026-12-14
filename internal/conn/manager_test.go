@@ -37,14 +37,25 @@ const (
 )
 
 type fakeClock struct {
-	mu sync.Mutex
-	t  time.Time
+	mu     sync.Mutex
+	t      time.Time
+	onRead func()
 }
 
 func (c *fakeClock) Now() time.Time {
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.t
+	t, onRead := c.t, c.onRead
+	c.mu.Unlock()
+	if onRead != nil {
+		onRead()
+	}
+	return t
+}
+
+func (c *fakeClock) OnRead(f func()) {
+	c.mu.Lock()
+	c.onRead = f
+	c.mu.Unlock()
 }
 
 func (c *fakeClock) Add(d time.Duration) {
@@ -54,9 +65,10 @@ func (c *fakeClock) Add(d time.Duration) {
 }
 
 type remote struct {
-	feed    chan string
-	streams atomic.Int32
-	active  atomic.Int32
+	feed        chan string
+	hangVersion chan struct{}
+	streams     atomic.Int32
+	active      atomic.Int32
 
 	mu      sync.Mutex
 	version string
@@ -65,6 +77,9 @@ type remote struct {
 
 func (r *remote) handle(user, cmd string, stdin io.Reader, stdout, stderr io.Writer) int {
 	switch {
+	case cmd == versionCmd && r.hangVersion != nil:
+		<-r.hangVersion
+		return 1
 	case cmd == versionCmd:
 		r.mu.Lock()
 		v := r.version
@@ -195,20 +210,22 @@ func newRig(t *testing.T, version string) *rig {
 		},
 	})
 	r.m.tick = 5 * time.Millisecond
-	r.m.wait = func(ctx context.Context, _ time.Duration) bool { return sleepCtx(ctx, time.Millisecond) }
+	r.m.wait = func(ctx context.Context, _ time.Duration) { sleepCtx(ctx, time.Millisecond) }
 	return r
 }
 
-func startManager(t *testing.T, m *Manager) {
+func startManager(t *testing.T, m *Manager) (stop func()) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	if err := m.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
+	stop = func() {
 		cancel()
 		m.Wait()
-	})
+	}
+	t.Cleanup(stop)
+	return stop
 }
 
 func (r *rig) send(l string) {
@@ -341,11 +358,11 @@ func TestManagerHostKeyMismatch(t *testing.T) {
 	}
 	var mu sync.Mutex
 	var waits []time.Duration
-	r.m.wait = func(ctx context.Context, d time.Duration) bool {
+	r.m.wait = func(ctx context.Context, d time.Duration) {
 		mu.Lock()
 		waits = append(waits, d)
 		mu.Unlock()
-		return sleepCtx(ctx, time.Millisecond)
+		sleepCtx(ctx, time.Millisecond)
 	}
 	r.m.tick = time.Hour
 	startManager(t, r.m)
@@ -422,24 +439,112 @@ func TestManagerPoweredOffClears(t *testing.T) {
 	if err := r.st.SetPoweredOff(r.id, true); err != nil {
 		t.Fatal(err)
 	}
+	r.m.tick = time.Hour
 	startManager(t, r.m)
+	poweredOff := func() bool {
+		srv, err := r.st.GetServer(r.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return srv.PoweredOff
+	}
+	statusAfter := func(ts int64) rules.Status {
+		eventually(t, fmt.Sprintf("sample %d", ts), func() bool { return latestTS(r.live()) == ts })
+		r.m.evaluate()
+		return r.live().Status
+	}
 	if st := r.live().Status; st != rules.StatusOff {
 		t.Fatal(st)
 	}
 	r.send(sampleLine(t, proto.Sample{TS: 1}))
-	eventually(t, "status ok", func() bool { return r.live().Status == rules.StatusOK })
-	if srv, err := r.st.GetServer(r.id); err != nil || srv.PoweredOff {
-		t.Fatalf("%+v %v", srv, err)
+	if st := statusAfter(1); st != rules.StatusOK || poweredOff() {
+		t.Fatalf("loaded flag not cleared on first connection: %s", st)
 	}
 	if err := r.m.MarkPoweredOff(r.id); err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, "status off", func() bool { return r.live().Status == rules.StatusOff })
-	if srv, err := r.st.GetServer(r.id); err != nil || !srv.PoweredOff {
-		t.Fatalf("%+v %v", srv, err)
+	r.send(sampleLine(t, proto.Sample{TS: 3}))
+	if st := statusAfter(3); st != rules.StatusOff || !poweredOff() {
+		t.Fatalf("same-stream sample cleared powered off: %s", st)
+	}
+	srv, _ := r.st.GetServer(r.id)
+	r.m.Update(srv)
+	eventually(t, "reconnect", func() bool { return r.rem.streams.Load() == 2 && r.rem.active.Load() == 1 })
+	r.send(sampleLine(t, proto.Sample{TS: 5}))
+	if st := statusAfter(5); st != rules.StatusOK || poweredOff() {
+		t.Fatalf("reconnect did not clear powered off: %s", st)
 	}
 	if err := r.m.MarkPoweredOff(r.id + 1); err == nil {
 		t.Fatal("unknown id accepted")
+	}
+}
+
+func TestManagerRestartNoDuplicateAlert(t *testing.T) {
+	r := newRig(t, "new")
+	if err := r.st.SetAlert(store.AlertKey{ServerID: r.id, Cond: "disk"}, true); err != nil {
+		t.Fatal(err)
+	}
+	r.m.tick = time.Hour
+	startManager(t, r.m)
+	for i := range int64(3) {
+		r.send(sampleLine(t, proto.Sample{TS: 1 + 2*i, Disks: []proto.Disk{{Mount: "/", Used: 90, Total: 100}}}))
+	}
+	eventually(t, "samples", func() bool { return latestTS(r.live()) == 5 })
+	for range 3 {
+		r.clock.Add(time.Second)
+		r.m.evaluate()
+	}
+	r.mu.Lock()
+	n := len(r.alerts)
+	r.mu.Unlock()
+	if n != 0 {
+		t.Fatalf("%d duplicate alerts", n)
+	}
+	if evs, err := r.st.Events(store.EventFilter{Kind: "alert"}); err != nil || len(evs) != 0 {
+		t.Fatalf("%+v %v", evs, err)
+	}
+	if l := r.live(); l.Status != rules.StatusWarn {
+		t.Fatalf("%+v", l)
+	}
+}
+
+func TestManagerRemovedGoroutineWritesNothing(t *testing.T) {
+	r := newRig(t, "new")
+	r.m.tick = time.Hour
+	stop := startManager(t, r.m)
+	r.send(sampleLine(t, proto.Sample{TS: 1, CPUPct: 20}))
+	eventually(t, "first sample", func() bool { return latestTS(r.live()) == 1 })
+	r.m.mu.Lock()
+	e := r.m.entries[r.id]
+	e.tracker.PoweredOff = true
+	r.m.mu.Unlock()
+	if err := r.st.SetPoweredOff(r.id, true); err != nil {
+		t.Fatal(err)
+	}
+	r.clock.Add(40 * time.Second)
+	reached, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	r.clock.OnRead(func() { once.Do(func() { close(reached); <-release }) })
+	r.send(sampleLine(t, proto.Sample{TS: 41, CPUPct: 30}))
+	select {
+	case <-reached:
+	case <-time.After(5 * time.Second):
+		t.Fatal("sample never read")
+	}
+	r.m.Remove(r.id)
+	close(release)
+	stop()
+	r.m.mu.Lock()
+	ts := latestTS(e.live)
+	r.m.mu.Unlock()
+	if ts != 1 {
+		t.Fatalf("live written after remove: ts %d", ts)
+	}
+	if rows, err := r.st.Range(r.id, 0, 1<<40, 1); err != nil || len(rows) != 0 {
+		t.Fatalf("minute row after remove: %+v %v", rows, err)
+	}
+	if srv, err := r.st.GetServer(r.id); err != nil || !srv.PoweredOff {
+		t.Fatalf("powered off cleared after remove: %+v %v", srv, err)
 	}
 }
 
@@ -479,6 +584,20 @@ func TestManagerAlertsOnce(t *testing.T) {
 	}
 }
 
+func TestManagerVersionTimeoutReconnects(t *testing.T) {
+	r := newRig(t, "new")
+	r.rem.hangVersion = make(chan struct{})
+	t.Cleanup(func() { close(r.rem.hangVersion) })
+	r.m.watchdog = 20 * time.Millisecond
+	startManager(t, r.m)
+	eventually(t, "redial after version timeout", func() bool { return r.dials.Load() >= 2 })
+	for _, c := range r.ssh.Cmds() {
+		if c != versionCmd {
+			t.Fatalf("ran %q after version timeout", c)
+		}
+	}
+}
+
 func TestManagerWatchdogReconnects(t *testing.T) {
 	r := newRig(t, "new")
 	r.m.watchdog = 20 * time.Millisecond
@@ -504,13 +623,25 @@ func TestManagerUpdateAndRemove(t *testing.T) {
 	r.send(sampleLine(t, proto.Sample{TS: 1}))
 	eventually(t, "sample clears err", func() bool { l := r.live(); return latestTS(l) == 1 && l.Err == "" })
 	dials := r.dials.Load()
+	old, err := r.m.Client(r.id)
+	if err != nil {
+		t.Fatal(err)
+	}
 	r.m.Update(good)
 	if latestTS(r.live()) != 1 {
 		t.Fatalf("%+v", r.live())
 	}
+	if c, err := r.m.Client(r.id); err == nil && c == old {
+		t.Fatal("closing client handed out after Update")
+	}
 	eventually(t, "reconnect", func() bool { return r.rem.streams.Load() == 2 && r.rem.active.Load() == 1 })
 	if n := r.dials.Load(); n != dials+1 {
 		t.Fatalf("dials %d -> %d", dials, n)
+	}
+	r.send(sampleLine(t, proto.Sample{TS: 3, NetRx: 1000, NetTx: 1000}))
+	eventually(t, "sample after reconnect", func() bool { return latestTS(r.live()) == 3 })
+	if l := r.live(); l.RxBps != 0 || l.TxBps != 0 {
+		t.Fatalf("rate across reconnect: %+v", l)
 	}
 	r.m.Remove(r.id)
 	if s := r.m.Snapshot(); len(s) != 0 {
@@ -539,7 +670,7 @@ func TestSnapshotOrderAndDialErrors(t *testing.T) {
 		}
 		return nil, errors.New("connection refused")
 	}})
-	m.wait = func(ctx context.Context, _ time.Duration) bool { <-ctx.Done(); return false }
+	m.wait = func(ctx context.Context, _ time.Duration) { <-ctx.Done() }
 	startManager(t, m)
 	want := []string{"c 연결 안 됨", "a 호스트 키가 달라요", "b hub 키로 접속이 거부됐어요"}
 	var got []string
