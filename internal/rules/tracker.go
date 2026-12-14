@@ -80,14 +80,15 @@ func (t *Tracker) Evaluate(now time.Time, th Thresholds) (Status, map[Cond]bool)
 		}
 		return StatusOffline, c
 	}
-	sustained := func(on bool, start time.Time) bool {
-		return on && !start.IsZero() && now.Sub(start) >= SustainFor
+	sustained := func(start time.Time) bool {
+		return !start.IsZero() && now.Sub(start) >= SustainFor
 	}
-	c := map[Cond]bool{
-		CondOffline: false,
-		CondDisk:    t.DiskPct >= th.DiskPct,
-		CondCPU:     sustained(th.CPUOn, t.cpuSince),
-		CondMem:     sustained(th.MemOn, t.memSince),
+	c := map[Cond]bool{CondOffline: false, CondDisk: t.DiskPct >= th.DiskPct}
+	if th.CPUOn {
+		c[CondCPU] = sustained(t.cpuSince)
+	}
+	if th.MemOn {
+		c[CondMem] = sustained(t.memSince)
 	}
 	if c[CondDisk] || c[CondCPU] || c[CondMem] {
 		return StatusWarn, c

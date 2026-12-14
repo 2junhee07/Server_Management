@@ -12,14 +12,37 @@ var t0 = time.Date(2026, 1, 1, 12, 0, 1, 0, time.UTC)
 
 func TestStatusOnlineOK(t *testing.T) {
 	tr := &Tracker{LastAt: t0.Add(-3 * time.Second), DiskPct: 50}
-	st, c := tr.Evaluate(t0, DefaultThresholds)
-	if st != StatusOK || len(c) != 4 {
+	on := DefaultThresholds
+	on.CPUOn, on.MemOn = true, true
+	for th, n := range map[Thresholds]int{DefaultThresholds: 2, on: 4} {
+		st, c := tr.Evaluate(t0, th)
+		if st != StatusOK || len(c) != n {
+			t.Fatalf("st=%s c=%v", st, c)
+		}
+		for k, v := range c {
+			if v {
+				t.Fatalf("%s true", k)
+			}
+		}
+	}
+}
+
+func TestDisablingCPUHoldsAlert(t *testing.T) {
+	on := DefaultThresholds
+	on.CPUOn = true
+	tr := &Tracker{}
+	end := t0.Add(5 * time.Minute)
+	feed(tr, t0, end, 95, on)
+	m := NewMachine(nil, func(store.AlertKey, bool) error { return nil })
+	if _, c := tr.Evaluate(end, on); len(m.Step(1, c)) != 1 {
+		t.Fatalf("cpu not entered: %v", c)
+	}
+	st, c := tr.Evaluate(end, DefaultThresholds)
+	if _, ok := c[CondCPU]; ok || st != StatusOK {
 		t.Fatalf("st=%s c=%v", st, c)
 	}
-	for k, v := range c {
-		if v {
-			t.Fatalf("%s true", k)
-		}
+	if got := m.Step(1, c); len(got) != 0 {
+		t.Fatalf("turning cpu alerts off sent %v", got)
 	}
 }
 

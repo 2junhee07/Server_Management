@@ -156,7 +156,7 @@ func (h *handler) power(w http.ResponseWriter, r *http.Request) {
 	_, err := c.Run(ctx, "systemctl "+body.Action, nil)
 	if errors.As(err, new(*sshx.RunError)) {
 		if poweroff {
-			h.d.Manager.Update(s)
+			h.d.Manager.Reconnect(s)
 		}
 		writeErr(w, http.StatusBadGateway, word+" 명령 실패: "+runErrText(err))
 		return

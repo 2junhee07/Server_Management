@@ -204,7 +204,7 @@ func (h *handler) reinstall(w http.ResponseWriter, r *http.Request) {
 			return errLine(msgInternal)
 		}
 		h.saveAgentInfo(s.ID, res)
-		h.d.Manager.Update(s)
+		h.d.Manager.Reconnect(s)
 		h.auditServer(s, "서버 재설치")
 		return doneLine(s.ID, res)
 	})
@@ -304,7 +304,7 @@ func (h *handler) reinstallAgent(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadGateway, "에이전트 올리기 실패: "+runErrText(err))
 		return
 	}
-	h.d.Manager.Update(s)
+	h.d.Manager.Reconnect(s)
 	h.auditServer(s, "에이전트 재설치")
 	writeJSON(w, http.StatusOK, map[string]string{"arch": arch, "agent_version": h.d.Installer.AgentVersion})
 }

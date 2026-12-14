@@ -56,6 +56,7 @@ type entry struct {
 	live    Live
 	tracker rules.Tracker
 	prev    *proto.Sample
+	prevAt  time.Time
 	client  *sshx.Client
 	cancel  context.CancelFunc
 	gen     int
@@ -135,16 +136,24 @@ func (m *Manager) Add(s store.Server) {
 	m.spawn(m.newEntry(s, m.d.Now()))
 }
 
-func (m *Manager) Update(s store.Server) {
+func (m *Manager) Update(s store.Server) { m.update(s, false) }
+
+func (m *Manager) Reconnect(s store.Server) { m.update(s, true) }
+
+func (m *Manager) update(s store.Server, reconnect bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	e := m.entries[s.ID]
 	if e == nil {
 		return
 	}
+	reconnect = reconnect || s.Host != e.srv.Host || s.Port != e.srv.Port || s.User != e.srv.User || s.HostKey != e.srv.HostKey
+	e.srv, e.live.Name = s, s.Name
+	if !reconnect {
+		return
+	}
 	e.cancel()
 	e.client = nil
-	e.srv, e.live.Name = s, s.Name
 	m.spawn(e)
 }
 
@@ -186,9 +195,12 @@ func (m *Manager) MarkPoweredOff(id int64) error {
 	if e == nil {
 		return store.ErrNotFound
 	}
+	if err := m.d.Store.SetPoweredOff(id, true); err != nil {
+		return err
+	}
 	e.tracker.PoweredOff = true
 	e.offGen = e.gen
-	return m.d.Store.SetPoweredOff(id, true)
+	return nil
 }
 
 func (m *Manager) Thresholds() rules.Thresholds {
@@ -267,7 +279,7 @@ func (m *Manager) connect(ctx context.Context, e *entry, srv store.Server) (samp
 	gen := 0
 	m.mutate(ctx, func() {
 		e.gen++
-		e.client, e.prev, gen = c, nil, e.gen
+		e.client, e.prev, e.prevAt, gen = c, nil, time.Time{}, e.gen
 	})
 	defer func() {
 		m.mu.Lock()
@@ -283,7 +295,10 @@ func (m *Manager) connect(ctx context.Context, e *entry, srv store.Server) (samp
 		return false
 	}
 	if err != nil || strings.TrimSpace(string(out)) != m.d.AgentVersion {
-		if _, err := m.d.Installer.UploadAgent(ctx, c); err != nil {
+		uploadCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+		_, err := m.d.Installer.UploadAgent(uploadCtx, c)
+		cancel()
+		if err != nil {
 			m.mutate(ctx, func() { e.live.Err = "에이전트 올리기 실패" })
 			return false
 		}
@@ -352,7 +367,7 @@ func diskPct(ds []proto.Disk) float64 {
 func (m *Manager) observe(e *entry, s *proto.Sample, gen int, now time.Time) {
 	var rx, tx float64
 	if p := e.prev; p != nil {
-		dt := time.Duration(s.TS-p.TS) * time.Second
+		dt := now.Sub(e.prevAt)
 		rx, tx = Rate(p.NetRx, s.NetRx, dt), Rate(p.NetTx, s.NetTx, dt)
 	}
 	disk, mem := diskPct(s.Disks), 0.0
@@ -372,7 +387,7 @@ func (m *Manager) observe(e *entry, s *proto.Sample, gen int, now time.Time) {
 			log.Printf("conn: server %d: clear powered off: %v", id, err)
 		}
 	}
-	e.prev = s
+	e.prev, e.prevAt = s, now
 	e.live.Sample, e.live.RxBps, e.live.TxBps, e.live.DiskPct, e.live.LastAt, e.live.Err = s, rx, tx, disk, now, ""
 }
 

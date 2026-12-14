@@ -302,16 +302,18 @@ func TestManagerStreamsLive(t *testing.T) {
 	r.send(sampleLine(t, proto.Sample{TS: 1, CPUPct: 10, MemUsed: 1, MemTotal: 4, Disks: disks}))
 	r.send(`{"type":"sample",`)
 	r.send(sampleLine(t, proto.Sample{TS: 3, CPUPct: 11, MemUsed: 1, MemTotal: 4, Disks: disks, NetRx: 250_000, NetTx: 50_000}))
-	r.send(sampleLine(t, proto.Sample{TS: 5, CPUPct: 12, MemUsed: 1, MemTotal: 4, Disks: disks, NetRx: 500_000, NetTx: 100_000}))
+	eventually(t, "sample 3", func() bool { return latestTS(r.live()) == 3 })
+	r.clock.Add(2 * time.Second)
+	r.send(sampleLine(t, proto.Sample{TS: 4, CPUPct: 12, MemUsed: 1, MemTotal: 4, Disks: disks, NetRx: 500_000, NetTx: 100_000}))
 	eventually(t, "latest sample and ok", func() bool {
 		l := r.live()
-		return latestTS(l) == 5 && l.Status == rules.StatusOK
+		return latestTS(l) == 4 && l.Status == rules.StatusOK
 	})
 	l := r.live()
 	if l.ID != r.id || l.Name != "web1" || l.Err != "" || l.Sys == nil || l.Sys.Hostname != "web1" {
 		t.Fatalf("%+v", l)
 	}
-	if l.RxBps != 1_000_000 || l.TxBps != 200_000 || l.DiskPct != 40 || !l.LastAt.Equal(t0) || len(l.Conds) != 0 {
+	if l.RxBps != 1_000_000 || l.TxBps != 200_000 || l.DiskPct != 40 || !l.LastAt.Equal(t0.Add(2*time.Second)) || len(l.Conds) != 0 {
 		t.Fatalf("%+v", l)
 	}
 	srv, err := r.st.GetServer(r.id)
@@ -468,7 +470,7 @@ func TestManagerPoweredOffClears(t *testing.T) {
 		t.Fatalf("same-stream sample cleared powered off: %s", st)
 	}
 	srv, _ := r.st.GetServer(r.id)
-	r.m.Update(srv)
+	r.m.Reconnect(srv)
 	eventually(t, "reconnect", func() bool { return r.rem.streams.Load() == 2 && r.rem.active.Load() == 1 })
 	r.send(sampleLine(t, proto.Sample{TS: 5}))
 	if st := statusAfter(5); st != rules.StatusOK || poweredOff() {
@@ -627,7 +629,7 @@ func TestManagerUpdateAndRemove(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.m.Update(good)
+	r.m.Reconnect(good)
 	if latestTS(r.live()) != 1 {
 		t.Fatalf("%+v", r.live())
 	}
@@ -651,6 +653,48 @@ func TestManagerUpdateAndRemove(t *testing.T) {
 		t.Fatal(err)
 	}
 	eventually(t, "stream closed", func() bool { return r.rem.active.Load() == 0 })
+}
+
+func TestManagerRenameKeepsConnection(t *testing.T) {
+	r := newRig(t, "new")
+	startManager(t, r.m)
+	r.send(sampleLine(t, proto.Sample{TS: 1}))
+	eventually(t, "sample", func() bool { return latestTS(r.live()) == 1 })
+	old, err := r.m.Client(r.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dials := r.dials.Load()
+	srv, _ := r.st.GetServer(r.id)
+	srv.Name, srv.Group = "web2", "g2"
+	r.m.Update(srv)
+	if l := r.live(); l.Name != "web2" || latestTS(l) != 1 {
+		t.Fatalf("%+v", l)
+	}
+	if c, err := r.m.Client(r.id); err != nil || c != old {
+		t.Fatalf("rename dropped the connection: %v", err)
+	}
+	r.send(sampleLine(t, proto.Sample{TS: 3}))
+	eventually(t, "sample on the same stream", func() bool { return latestTS(r.live()) == 3 })
+	if n := r.dials.Load(); n != dials || r.rem.streams.Load() != 1 {
+		t.Fatalf("dials %d -> %d, streams %d", dials, n, r.rem.streams.Load())
+	}
+}
+
+func TestMarkPoweredOffSaveFails(t *testing.T) {
+	r := newRig(t, "new")
+	r.m.tick = time.Hour
+	startManager(t, r.m)
+	r.send(sampleLine(t, proto.Sample{TS: 1}))
+	eventually(t, "sample", func() bool { return latestTS(r.live()) == 1 })
+	r.st.Close()
+	if err := r.m.MarkPoweredOff(r.id); err == nil {
+		t.Fatal("save error not returned")
+	}
+	r.m.evaluate()
+	if st := r.live().Status; st == rules.StatusOff {
+		t.Fatal("marked off in memory after the save failed")
+	}
 }
 
 func TestSnapshotOrderAndDialErrors(t *testing.T) {
