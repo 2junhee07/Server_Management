@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 )
 
-// GetSetting unmarshals the JSON value for key into dst; a missing key gives found=false.
 func (s *Store) GetSetting(key string, dst any) (bool, error) {
 	var raw string
 	err := s.db.QueryRow(`SELECT value FROM settings WHERE key=?`, key).Scan(&raw)

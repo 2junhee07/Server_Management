@@ -1,4 +1,3 @@
-// Package sshx is the SSH client: password/key auth with host key pinning.
 package sshx
 
 import (
@@ -28,8 +27,8 @@ type Auth struct {
 
 type Client struct {
 	*ssh.Client
-	HostKey     string // authorized_keys format
-	Fingerprint string // SHA256:...
+	HostKey     string
+	Fingerprint string
 }
 
 type RunError struct {
@@ -39,7 +38,6 @@ type RunError struct {
 
 func (e *RunError) Error() string { return fmt.Sprintf("exit %d: %s", e.Code, e.Stderr) }
 
-// Fingerprint returns the SHA256 fingerprint of an authorized_keys line, or "" on parse error.
 func Fingerprint(authorizedKey string) string {
 	k, _, _, _, err := ssh.ParseAuthorizedKey([]byte(authorizedKey))
 	if err != nil {
@@ -65,7 +63,7 @@ func methods(a Auth) ([]ssh.AuthMethod, error) {
 		}
 		signers = append(signers, s)
 	}
-	if len(signers) > 0 { // one publickey method: x/crypto skips a second one
+	if len(signers) > 0 {
 		m = append(m, ssh.PublicKeys(signers...))
 	}
 	if a.Password != "" {
@@ -82,7 +80,6 @@ func methods(a Auth) ([]ssh.AuthMethod, error) {
 	return m, nil
 }
 
-// Dial connects and authenticates. pinned "" records the host key (TOFU).
 func Dial(ctx context.Context, host string, port int, user string, a Auth, pinned string) (*Client, error) {
 	am, err := methods(a)
 	if err != nil {
@@ -114,7 +111,6 @@ func Dial(ctx context.Context, host string, port int, user string, a Auth, pinne
 			cfg.HostKeyAlgorithms = []string{pk.Type()}
 		}
 	} else {
-		// fixed plain-key order (no certs) so the TOFU pin is the key OpenSSH shows first
 		cfg.HostKeyAlgorithms = []string{ssh.KeyAlgoED25519, ssh.KeyAlgoECDSA256, ssh.KeyAlgoECDSA384,
 			ssh.KeyAlgoECDSA521, ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256}
 	}
@@ -125,7 +121,7 @@ func Dial(ctx context.Context, host string, port int, user string, a Auth, pinne
 	nc.SetDeadline(time.Now().Add(10 * time.Second))
 	stop := context.AfterFunc(ctx, func() { nc.Close() })
 	sc, chans, reqs, err := ssh.NewClientConn(nc, net.JoinHostPort(host, strconv.Itoa(port)), cfg)
-	if !stop() && err == nil { // ctx fired during handshake
+	if !stop() && err == nil {
 		sc.Close()
 		err = ctx.Err()
 	}
@@ -148,11 +144,10 @@ func Dial(ctx context.Context, host string, port int, user string, a Auth, pinne
 	return &Client{Client: ssh.NewClient(sc, chans, reqs), HostKey: hostKey, Fingerprint: fp}, nil
 }
 
-// Run executes cmd, feeding stdin, and returns stdout. A non-zero exit is a *RunError.
 func (c *Client) Run(ctx context.Context, cmd string, stdin []byte) ([]byte, error) {
 	var out, errb bytes.Buffer
 	var s *ssh.Session
-	var mu sync.Mutex // guards s between the goroutine and the cancel path
+	var mu sync.Mutex
 	done := make(chan error, 1)
 	go func() {
 		sess, err := c.NewSession()
@@ -162,7 +157,7 @@ func (c *Client) Run(ctx context.Context, cmd string, stdin []byte) ([]byte, err
 		}
 		mu.Lock()
 		s = sess
-		cancelled := ctx.Err() != nil // ctx fired while NewSession was in flight: never start the command
+		cancelled := ctx.Err() != nil
 		mu.Unlock()
 		if cancelled {
 			sess.Close()

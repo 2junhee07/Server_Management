@@ -20,10 +20,8 @@ import (
 	"github.com/2junhee07/Server_Management/internal/proto"
 )
 
-// Exec runs a command without a shell and returns its stdout.
 type Exec func(ctx context.Context, name string, args ...string) ([]byte, error)
 
-// RunExec is the real Exec. Errors carry the trimmed stderr.
 func RunExec(ctx context.Context, name string, args ...string) ([]byte, error) {
 	out, err := exec.CommandContext(ctx, name, args...).Output()
 	var ee *exec.ExitError
@@ -65,7 +63,6 @@ func ParseServices(out []byte) []string {
 
 var ssProc = regexp.MustCompile(`users:\(\("([^"]*)"`)
 
-// ParseSS parses `ss -tulnpH`: Netid State Recv-Q Send-Q Local Peer [Process].
 func ParseSS(out []byte) []proto.Port {
 	ports := []proto.Port{}
 	for _, l := range strings.Split(string(out), "\n") {
@@ -82,9 +79,9 @@ func ParseSS(out []byte) []proto.Port {
 			continue
 		}
 		addr := strings.Trim(f[4][:i], "[]")
-		if j := strings.Index(f[4][:i], "]%"); j >= 0 { // [fe80::1]%eth0:546
+		if j := strings.Index(f[4][:i], "]%"); j >= 0 {
 			addr = strings.Trim(f[4][:j], "[]")
-		} else if j := strings.IndexByte(addr, '%'); j >= 0 { // fe80::1%eth0:546
+		} else if j := strings.IndexByte(addr, '%'); j >= 0 {
 			addr = addr[:j]
 		}
 		p := proto.Port{Proto: f[0], Addr: addr, Port: n}
@@ -101,8 +98,6 @@ type procTimes struct {
 	ticks uint64
 }
 
-// readTicks returns utime+stime per pid. comm may contain spaces and
-// parentheses, so fields are counted after the last ')'.
 func readTicks(root string) map[int]procTimes {
 	m := map[int]procTimes{}
 	paths, _ := filepath.Glob(procfs.Path(root, "proc/[0-9]*/stat"))
@@ -144,8 +139,6 @@ func readRSS(root string, pid int) uint64 {
 	return n * uint64(os.Getpagesize())
 }
 
-// TopProcs samples twice, gap apart, and returns the 10 busiest processes.
-// ponytail: CLK_TCK fixed at 100 (true on all mainstream Linux).
 func TopProcs(root string, gap time.Duration, sleep func(time.Duration)) ([]proto.Proc, error) {
 	first := readTicks(root)
 	if len(first) == 0 {
@@ -176,7 +169,6 @@ func TopProcs(root string, gap time.Duration, sleep func(time.Duration)) ([]prot
 	return procs, nil
 }
 
-// failText: "<tool> 없음" when the binary is missing, else the first error line.
 func failText(tool string, err error) string {
 	if errors.Is(err, exec.ErrNotFound) {
 		return tool + " 없음"
@@ -186,7 +178,6 @@ func failText(tool string, err error) string {
 
 const psArgs = "{{json .}}"
 
-// Collect gathers everything; a failing item sets its *Err and the rest continue.
 func Collect(ctx context.Context, root string, ex Exec) proto.Inventory {
 	inv := proto.Inventory{Containers: []proto.Container{}, Services: []string{}, Ports: []proto.Port{}, Procs: []proto.Proc{}}
 
@@ -222,7 +213,6 @@ var containerID = regexp.MustCompile(`^[0-9a-f]{12,64}$`)
 
 func ValidContainerID(id string) bool { return containerID.MatchString(id) }
 
-// DockerAction runs start|stop|restart on a container id and returns its new state.
 func DockerAction(ctx context.Context, ex Exec, action, id string) (proto.Container, error) {
 	switch action {
 	case "start", "stop", "restart":

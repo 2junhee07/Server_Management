@@ -65,7 +65,7 @@ func TestServerCRUD(t *testing.T) {
 	if err != nil || len(list) != 3 {
 		t.Fatal(list, err)
 	}
-	if list[0].ID != b || list[1].ID != c || list[2].ID != a { // group, name: g1/b, g1/c, g2/a2
+	if list[0].ID != b || list[1].ID != c || list[2].ID != a {
 		t.Fatalf("order: %+v", list)
 	}
 
@@ -222,7 +222,7 @@ func TestAlertStatePersists(t *testing.T) {
 	}
 	must(t, s.Close())
 
-	s, err = Open(path) // restart on an existing DB
+	s, err = Open(path)
 	must(t, err)
 	defer s.Close()
 	if a, err := s.ActiveAlerts(); err != nil || len(a) != 1 || !a[k] {

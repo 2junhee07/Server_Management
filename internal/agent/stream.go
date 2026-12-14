@@ -1,4 +1,3 @@
-// Package agent produces the JSON line stream the hub reads over SSH.
 package agent
 
 import (
@@ -22,8 +21,6 @@ type procSource struct {
 	hasPrev bool
 }
 
-// NewProcSource reads from /proc under root ("" = real system).
-// Not safe for concurrent use.
 func NewProcSource(root string) Source { return &procSource{root: root} }
 
 func (p *procSource) SysInfo() (proto.SysInfo, error) { return procfs.ReadSysInfo(p.root) }
@@ -65,11 +62,9 @@ func (p *procSource) Sample() (proto.Sample, error) {
 	return s, nil
 }
 
-// Stream writes a sysinfo line, then a sample line every interval until ctx
-// is done (returns nil) or a write fails (returns that error).
 func Stream(ctx context.Context, w io.Writer, src Source, every time.Duration) error {
 	enc := json.NewEncoder(w)
-	// Best-effort: a partial/zero SysInfo must not stop sample monitoring.
+
 	sys, _ := src.SysInfo()
 	if err := enc.Encode(proto.Line{Type: "sysinfo", Sys: &sys}); err != nil {
 		return err

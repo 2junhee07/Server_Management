@@ -29,7 +29,6 @@ const (
 	testVersion = "v1.2.3"
 )
 
-// Literal remote commands, not derived from the constants: any script edit must show up here.
 const (
 	litCheck       = `uname -m; command -v systemctl >/dev/null && echo systemd=yes || echo systemd=no; id -u`
 	litVersion     = `/usr/local/bin/server-hub-agent version`
@@ -45,13 +44,11 @@ type call struct {
 	stdin     []byte
 }
 
-// fakeRemote stands in for the server: it answers the fixed scripts and keeps the agent file and
-// root's authorized_keys in memory.
 type fakeRemote struct {
-	sudoN       bool   // `sudo -n` works (NOPASSWD)
-	sudoPW      string // password `sudo -S` accepts; "" = user has no sudo
-	failUpload  bool   // upload echoes its stdin to stderr and exits 1
-	probeNoExit bool   // `sudo -n` probe: channel closes without an exit status
+	sudoN       bool
+	sudoPW      string
+	failUpload  bool
+	probeNoExit bool
 
 	mu    sync.Mutex
 	agent []byte
@@ -63,7 +60,7 @@ func (f *fakeRemote) handle(user, cmd string, stdin io.Reader, stdout, stderr io
 	if cmd == agentPath+" stream" {
 		fmt.Fprintln(stdout, `{"type":"sysinfo","sys":{"os":"Ubuntu 24.04","hostname":"web1"}}`)
 		fmt.Fprintln(stdout, `{"type":"sample","sample":{"ts":1}}`)
-		io.Copy(io.Discard, stdin) // like the agent: stream until the hub closes stdin
+		io.Copy(io.Discard, stdin)
 		return 0
 	}
 	raw, _ := io.ReadAll(stdin)
@@ -117,7 +114,7 @@ func (f *fakeRemote) handle(user, cmd string, stdin io.Reader, stdout, stderr io
 		fmt.Fprintln(stdout, testVersion)
 	case upload:
 		if f.failUpload {
-			stderr.Write(raw) // e.g. `sh: 1: <stdin line>: not found`
+			stderr.Write(raw)
 			return 1
 		}
 		if !root {
@@ -214,10 +211,9 @@ type rig struct {
 	dials  []dialRec
 	events []Event
 
-	rootDialErr error // returned instead of dialing root
+	rootDialErr error
 }
 
-// newRig starts a fake server. Root accepts the hub key unless rootRefused.
 func newRig(t *testing.T, f *fakeRemote, srv *sshtest.Server, rootRefused bool) *rig {
 	t.Helper()
 	hub := newSigner(t)
@@ -316,7 +312,7 @@ func TestInstallSudoUser(t *testing.T) {
 			t.Fatalf("stdin first line of %q = %q", c.cmd, l)
 		}
 	}
-	if wrapped < 3 { // probe, upload, add key
+	if wrapped < 3 {
 		t.Fatalf("wrapped = %d", wrapped)
 	}
 	if !bytes.Equal(agent, fakeBin("amd64")) {
@@ -389,7 +385,7 @@ func TestInstallRootLoginRefused(t *testing.T) {
 	}
 	sp := "sudo -k -S -p '' sh -c "
 	wantCmds := []string{litCheck, "sudo -n sh -c 'true'", sp + "'true'", sp + litUpload, litVersion, sp + litAddKey,
-		sp + litRemoveKey, sp + litRemoveAgent} // rollback: key first, then agent
+		sp + litRemoveKey, sp + litRemoveAgent}
 	if got := r.srv.Cmds(); !slices.Equal(got, wantCmds) {
 		t.Fatalf("cmds:\n got %q\nwant %q", got, wantCmds)
 	}
@@ -560,8 +556,6 @@ func TestInstallHostKeyChanged(t *testing.T) {
 	}
 }
 
-// TestScriptsRealShell runs the key and upload scripts under /bin/sh with /root/.ssh and
-// /usr/local/bin pointed at temp dirs.
 func TestScriptsRealShell(t *testing.T) {
 	dir := t.TempDir()
 	sshDir, binDir, fakeBinDir := filepath.Join(dir, "ssh"), filepath.Join(dir, "bin"), filepath.Join(dir, "fakebin")
@@ -570,7 +564,7 @@ func TestScriptsRealShell(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// a grep that always errors (exit 2), for the "grep failed" case
+
 	if err := os.WriteFile(filepath.Join(fakeBinDir, "grep"), []byte("#!/bin/sh\nexit 2\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -611,7 +605,7 @@ func TestScriptsRealShell(t *testing.T) {
 		t.Fatalf("two adds: %q", got)
 	}
 
-	write(admin) // no trailing newline
+	write(admin)
 	if err := sh(addKeyScript, hub+"\n"); err != nil {
 		t.Fatal("add:", err)
 	}

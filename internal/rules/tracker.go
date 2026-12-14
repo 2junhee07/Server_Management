@@ -1,5 +1,3 @@
-// Package rules holds status judgment, the alert state machine and minute aggregation.
-// All time comes from arguments; nothing here calls time.Now.
 package rules
 
 import "time"
@@ -35,20 +33,18 @@ const (
 	CondMem     Cond = "mem"
 )
 
-// condOrder is the deterministic order of transitions.
 var condOrder = []Cond{CondOffline, CondDisk, CondCPU, CondMem}
 
-// Tracker holds the latest sample of one server. Not goroutine-safe.
 type Tracker struct {
-	LastAt, Since           time.Time // Since: hub start / when tracking began
+	LastAt, Since           time.Time
 	PoweredOff              bool
 	DiskPct, CPUPct, MemPct float64
-	cpuSince, memSince      time.Time // start of current over-threshold streak
+	cpuSince, memSince      time.Time
 }
 
 func (t *Tracker) Observe(now time.Time, cpu, mem, disk float64, th Thresholds) {
 	if !t.LastAt.IsZero() && now.Sub(t.LastAt) >= OfflineAfter {
-		t.cpuSince, t.memSince = time.Time{}, time.Time{} // data gap restarts streaks
+		t.cpuSince, t.memSince = time.Time{}, time.Time{}
 	}
 	t.cpuSince = streak(t.cpuSince, now, cpu >= th.CPUPct)
 	t.memSince = streak(t.memSince, now, mem >= th.MemPct)
@@ -75,7 +71,7 @@ func (t *Tracker) Evaluate(now time.Time, th Thresholds) (Status, map[Cond]bool)
 			from = t.Since
 		}
 		c := map[Cond]bool{}
-		// Empty map = hold: no key, so the Machine neither recovers nor re-enters.
+
 		if now.Sub(from) >= time.Duration(th.OfflineMin)*time.Minute {
 			c[CondOffline] = true
 		}

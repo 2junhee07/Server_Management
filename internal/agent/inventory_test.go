@@ -68,7 +68,7 @@ func TestTopProcs(t *testing.T) {
 	if err := os.CopyFS(root, os.DirFS("testdata/procroot")); err != nil {
 		t.Fatal(err)
 	}
-	sleep := func(time.Duration) { // sshd burns 50 more ticks during the gap
+	sleep := func(time.Duration) {
 		os.WriteFile(filepath.Join(root, "proc/812/stat"),
 			[]byte("812 (sshd) S 1 812 812 0 -1 4194560 0 0 0 0 130 70 0 0 20 0 1 0 1 0 0\n"), 0o644)
 	}

@@ -1,4 +1,3 @@
-// Package proto holds the JSON types shared by hub and agent.
 package proto
 
 type SysInfo struct {

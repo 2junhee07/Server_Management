@@ -38,7 +38,6 @@ func TestStatusWarnDisk(t *testing.T) {
 	}
 }
 
-// feed observes cpu every 2s over [from, to] inclusive.
 func feed(tr *Tracker, from, to time.Time, cpu float64, th Thresholds) {
 	for ts := from; !ts.After(to); ts = ts.Add(2 * time.Second) {
 		tr.Observe(ts, cpu, 0, 0, th)
@@ -63,7 +62,7 @@ func TestCPUNeedsSustainAndEnabled(t *testing.T) {
 	if _, c := tr.Evaluate(t0.Add(5*time.Minute), on); !c[CondCPU] {
 		t.Fatal("no cpu at 5m")
 	}
-	// dip resets the streak
+
 	d := t0.Add(5*time.Minute + 2*time.Second)
 	tr.Observe(d, 89, 0, 0, on)
 	feed(tr, d.Add(2*time.Second), d.Add(5*time.Minute+2*time.Second), 95, on)

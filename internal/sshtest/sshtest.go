@@ -1,4 +1,3 @@
-// Package sshtest is an in-process SSH server for tests (exec requests only).
 package sshtest
 
 import (
@@ -13,7 +12,6 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-// Handler runs one exec command and returns its exit code.
 type Handler func(user, cmd string, stdin io.Reader, stdout, stderr io.Writer) int
 
 type Server struct {
@@ -21,16 +19,15 @@ type Server struct {
 	Keys       map[string][]ssh.PublicKey
 	Handle     Handler
 	HostSigner ssh.Signer
-	// KeyboardInteractiveOnly disables plain password auth (PasswordAuthentication no).
+
 	KeyboardInteractiveOnly bool
-	// ExtraHostSigners are additional host keys (e.g. a second key type).
+
 	ExtraHostSigners []ssh.Signer
 
 	mu   sync.Mutex
 	cmds []string
 }
 
-// Cmds returns the commands received so far, in order.
 func (s *Server) Cmds() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -42,7 +39,6 @@ func (s *Server) passwordOK(user, pw string) bool {
 	return ok && subtle.ConstantTimeCompare([]byte(want), []byte(pw)) == 1
 }
 
-// Start listens on 127.0.0.1:0 and serves until the test ends.
 func Start(t *testing.T, s *Server) (host string, port int) {
 	t.Helper()
 	if s.HostSigner == nil {

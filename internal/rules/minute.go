@@ -13,11 +13,8 @@ type acc struct {
 	rxSum, txSum                    float64
 }
 
-// MinuteAgg builds per-minute rows per server. Not goroutine-safe; the manager locks.
 type MinuteAgg struct{ cur map[int64]*acc }
 
-// Add returns the finished row when ts falls in a later minute than the
-// server's open one; otherwise nil. Earlier-minute samples fold into the open minute.
 func (a *MinuteAgg) Add(serverID int64, ts time.Time, cpu, mem, disk, rx, tx float64) *store.MinuteRow {
 	if a.cur == nil {
 		a.cur = map[int64]*acc{}

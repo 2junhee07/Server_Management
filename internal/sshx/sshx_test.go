@@ -137,7 +137,7 @@ func TestRunStdinAndExit(t *testing.T) {
 
 func TestRunContextCancel(t *testing.T) {
 	release := make(chan struct{})
-	defer close(release) // runs before the server cleanup, so the handler can exit
+	defer close(release)
 	h := func(user, cmd string, stdin io.Reader, stdout, stderr io.Writer) int {
 		<-release
 		return 0
@@ -235,7 +235,7 @@ func TestDialCtxDuringHandshake(t *testing.T) {
 		c, err := ln.Accept()
 		if err == nil {
 			defer c.Close()
-			io.Copy(io.Discard, c) // never speaks SSH
+			io.Copy(io.Discard, c)
 		}
 	}()
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)

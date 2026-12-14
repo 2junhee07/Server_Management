@@ -67,7 +67,7 @@ func TestSendSkipsEmpty(t *testing.T) {
 	n := 0
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { n++ }))
 	defer s.Close()
-	// token without chat must not send either
+
 	errs := Sender{TelegramBase: s.URL}.Send(context.Background(), Config{TelegramToken: "t"}, "x")
 	if len(errs) != 0 || n != 0 {
 		t.Fatalf("errs=%v requests=%d", errs, n)
@@ -75,9 +75,8 @@ func TestSendSkipsEmpty(t *testing.T) {
 }
 
 func TestSendErrorsHideSecrets(t *testing.T) {
-	// 500 status
 	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(500) }))
-	// closes the connection without responding
+
 	drop := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c, _, _ := w.(http.Hijacker).Hijack()
 		c.Close()

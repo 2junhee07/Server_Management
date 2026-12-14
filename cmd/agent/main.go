@@ -21,7 +21,7 @@ func main() {
 		fmt.Println(version.Version)
 	case "stream":
 		ctx, cancel := context.WithCancel(context.Background())
-		go func() { // hub closing the SSH session = stdin EOF
+		go func() {
 			io.Copy(io.Discard, os.Stdin)
 			cancel()
 		}()

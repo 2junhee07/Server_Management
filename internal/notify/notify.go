@@ -1,5 +1,3 @@
-// Package notify sends alert text to Telegram and Discord.
-// Errors never contain the bot token or webhook URL (both are secrets).
 package notify
 
 import (
@@ -22,10 +20,9 @@ type Config struct{ TelegramToken, TelegramChat, DiscordWebhook string }
 
 type Sender struct {
 	HTTP         *http.Client
-	TelegramBase string // empty = https://api.telegram.org
+	TelegramBase string
 }
 
-// Send posts text to each configured channel; returns errors in order telegram, discord.
 func (s Sender) Send(ctx context.Context, cfg Config, text string) []error {
 	var errs []error
 	if cfg.TelegramToken != "" && cfg.TelegramChat != "" {
@@ -48,7 +45,6 @@ func (s Sender) Send(ctx context.Context, cfg Config, text string) []error {
 	return errs
 }
 
-// post returns an error that never includes the URL.
 func (s Sender) post(ctx context.Context, u, ctype string, body io.Reader) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()

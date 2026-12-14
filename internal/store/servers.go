@@ -39,7 +39,6 @@ func (s *Store) CreateServer(v Server) (int64, error) {
 	return res.LastInsertId()
 }
 
-// UpdateServer changes the editable fields only; agent info and powered_off have their own setters.
 func (s *Store) UpdateServer(v Server) error {
 	res, err := s.db.Exec(`UPDATE servers SET name=?, grp=?, host=?, port=?, user=?, host_key=?, updated_at=? WHERE id=?`,
 		v.Name, v.Group, v.Host, v.Port, v.User, v.HostKey, time.Now().Unix(), v.ID)

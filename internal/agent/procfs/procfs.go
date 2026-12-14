@@ -1,4 +1,3 @@
-// Package procfs parses /proc (and a few /etc files) under a root prefix.
 package procfs
 
 import (
@@ -18,23 +17,20 @@ type CPUTimes struct{ Idle, Total uint64 }
 
 type Mount struct{ Device, Path, FSType string }
 
-// Hooks replaced in tests.
 var (
-	// Same value as syscall.Uname's release, without the per-OS Utsname types.
 	kernelRelease = func() string {
 		b, _ := os.ReadFile("/proc/sys/kernel/osrelease")
 		return strings.TrimSpace(string(b))
 	}
 	detectVirt = func() string {
 		out, err := exec.Command("systemd-detect-virt").Output()
-		if err != nil { // exits non-zero with "none" on bare metal
+		if err != nil {
 			return ""
 		}
 		return strings.TrimSpace(string(out))
 	}
 )
 
-// Path joins root and rel; an empty root means the real filesystem root.
 func Path(root, rel string) string {
 	if root == "" {
 		root = "/"
@@ -58,7 +54,7 @@ func ReadCPU(root string) (CPUTimes, error) {
 		return CPUTimes{}, fmt.Errorf("procfs: bad /proc/stat cpu line")
 	}
 	var t CPUTimes
-	// user nice system idle iowait irq softirq steal; guest* are already in user/nice.
+
 	for i := 1; i < len(f) && i <= 8; i++ {
 		v, err := strconv.ParseUint(f[i], 10, 64)
 		if err != nil {
@@ -200,7 +196,6 @@ func ReadMounts(root string) ([]Mount, error) {
 	return out, sc.Err()
 }
 
-// unescapeMount decodes the octal escapes (\040 etc.) the kernel uses in mount paths.
 func unescapeMount(s string) string {
 	return strings.NewReplacer(`\040`, " ", `\011`, "\t", `\012`, "\n", `\134`, `\`).Replace(s)
 }
@@ -210,7 +205,7 @@ func DiskUsage(path string) (used, total uint64, err error) {
 	if err = syscall.Statfs(path, &st); err != nil {
 		return 0, 0, err
 	}
-	bs := uint64(st.Bsize) // field types differ between linux and darwin
+	bs := uint64(st.Bsize)
 	return (uint64(st.Blocks) - uint64(st.Bfree)) * bs, uint64(st.Blocks) * bs, nil
 }
 

@@ -1,6 +1,3 @@
-// Package install registers a server: SSH in with the admin's credentials, upload the agent,
-// add the hub key to root's authorized_keys and confirm root key login. The password lives
-// only in memory for the length of Install.
 package install
 
 import (
@@ -24,13 +21,12 @@ type Request struct {
 	Port              int
 	User, Password    string
 	PrivateKey        []byte
-	SudoPassword      string // key auth only; password auth uses Password
+	SudoPassword      string
 }
 
-// Event steps: 1 "SSH 접속", 2 "서버 확인", 3 "에이전트 설치", 4 "hub 키 등록", 5 "root로 키 접속".
 type Event struct {
 	Step   int    `json:"step"`
-	State  string `json:"state"` // "run" | "ok" | "fail"
+	State  string `json:"state"`
 	Detail string `json:"detail"`
 }
 
@@ -41,7 +37,7 @@ type Result struct {
 
 type Installer struct {
 	HubSigner    ssh.Signer
-	HubPubKey    string // "ssh-ed25519 AAAA... server-hub"
+	HubPubKey    string
 	Agent        func(arch string) ([]byte, error)
 	AgentVersion string
 	Dial         func(ctx context.Context, host string, port int, user string, a sshx.Auth, pinned string) (*sshx.Client, error)
@@ -58,7 +54,6 @@ const (
 
 func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
-// redact hides secrets in remote output (stderr may echo stdin) and caps it at 200 chars.
 func redact(s string, secrets ...string) string {
 	for _, x := range secrets {
 		if x != "" {
@@ -71,12 +66,10 @@ func redact(s string, secrets ...string) string {
 	return s
 }
 
-// privRunner runs a fixed script as root: directly, via NOPASSWD sudo, or via sudo with the
-// password as the first stdin line.
 type privRunner struct {
 	c      *sshx.Client
-	prefix string // asRoot, sudoNopass or sudoPass
-	pwLine []byte // "password\n", sudoPass only
+	prefix string
+	pwLine []byte
 }
 
 func (p privRunner) run(ctx context.Context, script string, stdin []byte) error {
@@ -87,8 +80,6 @@ func (p privRunner) run(ctx context.Context, script string, stdin []byte) error 
 	return err
 }
 
-// Install runs the 5 steps, emitting run then ok|fail for each. On a failure (or cancel) after
-// step 3 began it removes what it put on the server.
 func (in *Installer) Install(ctx context.Context, req Request, emit func(Event)) (Result, error) {
 	var (
 		step int
@@ -102,7 +93,7 @@ func (in *Installer) Install(ctx context.Context, req Request, emit func(Event))
 		if cerr != nil {
 			d = msgCancelled
 		}
-		if step >= 3 { // before emit: a blocked emit can't skip it, a retry can't race it
+		if step >= 3 {
 			in.rollback(ctx, p, step >= 4)
 		}
 		emit(Event{Step: step, State: "fail", Detail: d})
@@ -117,7 +108,7 @@ func (in *Installer) Install(ctx context.Context, req Request, emit func(Event))
 	switch {
 	case errors.Is(err, sshx.ErrAuth):
 		return fail(msgAuthRefused)
-	case err != nil && strings.HasPrefix(err.Error(), "개인 키에 암호"): // sshx passphrase-key error, shown as is
+	case err != nil && strings.HasPrefix(err.Error(), "개인 키에 암호"):
 		return fail(err.Error())
 	case err != nil:
 		return fail("SSH 접속 실패: " + hide(err.Error()))
@@ -130,7 +121,7 @@ func (in *Installer) Install(ctx context.Context, req Request, emit func(Event))
 	if err != nil {
 		return fail("서버 확인 실패: " + hide(err.Error()))
 	}
-	f := strings.Fields(string(out)) // uname -m, systemd=yes|no, id -u
+	f := strings.Fields(string(out))
 	if len(f) != 3 {
 		return fail("서버 확인 결과를 읽을 수 없어요")
 	}
@@ -144,8 +135,6 @@ func (in *Installer) Install(ctx context.Context, req Request, emit func(Event))
 	who := "root"
 	p = privRunner{c: uc, prefix: asRoot}
 	if f[2] != "0" {
-		// NOPASSWD first: `sudo -S` that never prompts would hand the password line to the script's stdin.
-		// Only a real non-zero exit means "sudo wants a password"; anything else is not a reason to send it.
 		p, who = privRunner{c: uc, prefix: sudoNopass}, "sudo 됨"
 		if err := p.run(ctx, "true", nil); err != nil {
 			if !errors.As(err, new(*sshx.RunError)) {
@@ -198,7 +187,7 @@ func (in *Installer) Install(ctx context.Context, req Request, emit func(Event))
 	sys, err := firstReport(ctx, rc)
 	rc.Close()
 	if err == nil {
-		err = ctx.Err() // cancelled after the read: still fail and roll back
+		err = ctx.Err()
 	}
 	if err != nil {
 		return fail("첫 보고를 받지 못했어요: " + hide(err.Error()))
@@ -207,24 +196,21 @@ func (in *Installer) Install(ctx context.Context, req Request, emit func(Event))
 	return Result{HostKey: uc.HostKey, Fingerprint: uc.Fingerprint, Arch: arch, AgentVersion: in.AgentVersion, Sys: sys}, nil
 }
 
-// rollback removes the hub key line (if step 4 began) and then the agent, over the login
-// user's connection. It runs even when ctx is already cancelled.
 func (in *Installer) rollback(ctx context.Context, p privRunner, removeKey bool) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
 	defer cancel()
-	// ponytail: rollback errors are ignored; a failed cleanup leaves the agent or key line on the server until removed by hand.
+
 	if removeKey {
 		p.run(ctx, removeKeyScript, []byte(in.HubPubKey+"\n"))
 	}
 	p.run(ctx, removeAgentScript, nil)
 }
 
-// firstReport runs `server-hub-agent stream` as root and waits up to 10s for the first sample line.
 func firstReport(ctx context.Context, c *sshx.Client) (proto.SysInfo, error) {
 	var sys proto.SysInfo
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	stop := context.AfterFunc(ctx, func() { c.Close() }) // unblocks NewSession and reads on a hung server
+	stop := context.AfterFunc(ctx, func() { c.Close() })
 	defer stop()
 	s, err := c.NewSession()
 	if err != nil {
@@ -235,7 +221,7 @@ func firstReport(ctx context.Context, c *sshx.Client) (proto.SysInfo, error) {
 	if err != nil {
 		return sys, err
 	}
-	defer stdin.Close() // the agent streams until stdin closes
+	defer stdin.Close()
 	stdout, err := s.StdoutPipe()
 	if err != nil {
 		return sys, err
@@ -266,7 +252,6 @@ func firstReport(ctx context.Context, c *sshx.Client) (proto.SysInfo, error) {
 	return sys, errors.New("에이전트가 보고 없이 끝났어요")
 }
 
-// UploadAgent checks `uname -m` over the root connection and uploads the matching agent.
 func (in *Installer) UploadAgent(ctx context.Context, root *sshx.Client) (string, error) {
 	out, err := root.Run(ctx, "uname -m", nil)
 	if err != nil {
@@ -286,7 +271,6 @@ func (in *Installer) UploadAgent(ctx context.Context, root *sshx.Client) (string
 	return arch, nil
 }
 
-// Uninstall removes the hub key line and the agent over the root connection.
 func (in *Installer) Uninstall(ctx context.Context, root *sshx.Client) error {
 	p := privRunner{c: root, prefix: asRoot}
 	err := p.run(ctx, removeKeyScript, []byte(in.HubPubKey+"\n"))

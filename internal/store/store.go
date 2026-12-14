@@ -1,4 +1,3 @@
-// Package store persists servers, metrics, events, settings and alert state in SQLite.
 package store
 
 import (
@@ -15,7 +14,6 @@ var (
 	ErrNameTaken = errors.New("store: server name already taken")
 )
 
-// Only the characters that break a file: URI need escaping.
 var pathEscaper = strings.NewReplacer("%", "%25", "?", "%3F", "#", "%23")
 
 type Store struct{ db *sql.DB }
@@ -64,8 +62,6 @@ CREATE TABLE alert_state (
 	PRIMARY KEY (server_id, cond)
 );`
 
-// Open opens (creating if needed) the database at path and migrates it.
-// Pragmas are in the DSN because they are per-connection.
 func Open(path string) (*Store, error) {
 	q := url.Values{"_pragma": {"busy_timeout(5000)", "journal_mode(WAL)", "foreign_keys(1)"}}
 	db, err := sql.Open("sqlite", "file:"+pathEscaper.Replace(path)+"?"+strings.ReplaceAll(q.Encode(), "+", "%20"))

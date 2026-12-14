@@ -94,7 +94,7 @@ func TestProcSourceCPUDelta(t *testing.T) {
 		t.Fatal("Disks must be non-nil")
 	}
 
-	write("cpu 150 0 0 150 0 0 0 0\n") // dt=100, idle=50
+	write("cpu 150 0 0 150 0 0 0 0\n")
 	s2, err := src.Sample()
 	if err != nil {
 		t.Fatal(err)

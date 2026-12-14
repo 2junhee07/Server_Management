@@ -1,4 +1,3 @@
-// Package agentbin embeds the cross-compiled agent binaries (built by `make agents`).
 package agentbin
 
 import (
@@ -10,7 +9,6 @@ import (
 //go:embed all:bin
 var embedded embed.FS
 
-// ArchFromUname maps `uname -m` output to a GOARCH.
 func ArchFromUname(m string) (string, error) {
 	switch m {
 	case "x86_64":
@@ -21,10 +19,8 @@ func ArchFromUname(m string) (string, error) {
 	return "", fmt.Errorf("지원하지 않는 아키텍처예요: %s (amd64, arm64만 돼요)", m)
 }
 
-// Version returns bin/VERSION, or "" when missing.
 func Version() string { return version(embedded) }
 
-// Binary returns the agent binary for arch (amd64 or arm64).
 func Binary(arch string) ([]byte, error) { return binary(embedded, arch) }
 
 func version(fsys fs.FS) string {

@@ -2,7 +2,6 @@ package store
 
 import "time"
 
-// Event Kind is "audit" or "alert". ServerName is denormalized so history outlives the server.
 type Event struct {
 	ID                           int64
 	At                           time.Time
@@ -11,10 +10,10 @@ type Event struct {
 }
 
 type EventFilter struct {
-	ServerID int64  // 0 = any
-	Kind     string // "" = any
-	BeforeID int64  // >0 = id < BeforeID
-	Limit    int    // <=0 = 50, max 200
+	ServerID int64
+	Kind     string
+	BeforeID int64
+	Limit    int
 }
 
 func (s *Store) AddEvent(e Event) error {
@@ -23,7 +22,6 @@ func (s *Store) AddEvent(e Event) error {
 	return err
 }
 
-// Events returns matching events, newest first.
 func (s *Store) Events(f EventFilter) ([]Event, error) {
 	if f.Limit <= 0 {
 		f.Limit = 50
