@@ -10,8 +10,8 @@ function parse(text) {
   }
 }
 
-async function send(method, path, body) {
-  const init = { method, headers: {} }
+async function send(method, path, body, signal) {
+  const init = { method, headers: {}, signal }
   if (body !== undefined) {
     init.headers['Content-Type'] = 'application/json'
     init.body = JSON.stringify(body)
@@ -25,7 +25,7 @@ async function send(method, path, body) {
   if (res.ok) return res
   const data = await res.json().catch(() => null)
   if (res.status === 401 && path !== '/api/login') location.hash = '#/login'
-  throw { status: res.status, error: data?.error || '요청 실패 (' + res.status + ')' }
+  throw { ...data, status: res.status, error: data?.error || '요청 실패 (' + res.status + ')' }
 }
 
 export async function api(method, path, body) {
@@ -33,8 +33,8 @@ export async function api(method, path, body) {
   return res.status === 204 ? null : parse(await res.text())
 }
 
-export async function ndjson(path, body, onLine) {
-  const res = await send('POST', path, body)
+export async function ndjson(path, body, onLine, signal) {
+  const res = await send('POST', path, body, signal)
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
   let rest = ''
   for (;;) {

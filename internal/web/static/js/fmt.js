@@ -121,6 +121,10 @@ export function day(ms) {
   return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())
 }
 
+export function auditTime(ms) {
+  return day(ms) + ' ' + hhmm(ms)
+}
+
 const round1 = n => Math.round(n * 10) / 10
 const clamp = (n, lo, hi) => Math.min(Math.max(n, lo), hi)
 

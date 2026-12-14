@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { segments, shade, minuteShade, mbps, bytes, uptime, statusText, statusGroup, usage, gauges, clock, eventTime, day, chartPaths, niceMax, eventLine, addrText, alertText, withNote } from './fmt.js'
+import { segments, shade, minuteShade, mbps, bytes, uptime, statusText, statusGroup, usage, gauges, clock, eventTime, day, auditTime, chartPaths, niceMax, eventLine, addrText, alertText, withNote } from './fmt.js'
 
 test('segments', () => {
   assert.deepEqual(segments(87).slice(16), ['on', 'hot-on', 'hot-off', 'hot-off'])
@@ -138,4 +138,9 @@ test('withNote', () => {
   assert.equal(withNote('Debian 12', ['']), 'Debian 12')
   assert.equal(withNote('', ['커널 6.1']), '(커널 6.1)')
   assert.equal(withNote('', ['']), '-')
+})
+
+test('auditTime', () => {
+  assert.equal(auditTime(new Date(2026, 11, 14, 9, 5).getTime()), '2026-12-14 09:05')
+  assert.equal(auditTime(new Date(2027, 0, 3, 23, 59, 59).getTime()), '2027-01-03 23:59')
 })

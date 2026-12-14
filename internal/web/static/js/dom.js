@@ -24,3 +24,8 @@ function fill(value) {
 export function html(strings, ...values) {
   return new SafeHtml(strings.reduce((out, s, i) => out + fill(values[i - 1]) + s))
 }
+
+export function say(node, text, bad = false) {
+  node.textContent = text
+  node.classList.toggle('bad', bad)
+}

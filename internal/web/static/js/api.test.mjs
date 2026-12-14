@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ndjson } from './api.js'
+import { api, ndjson } from './api.js'
 
 function respond(chunks, init) {
   const bytes = new TextEncoder()
@@ -29,4 +29,20 @@ test('ndjson rejects a malformed line', async () => {
 test('ndjson throws the JSON error on non-2xx', async () => {
   respond(['{"error":"이미 있는 이름이에요."}'], { status: 409 })
   await assert.rejects(ndjson('/api/servers', {}, () => {}), { status: 409, error: '이미 있는 이름이에요.' })
+})
+
+test('ndjson passes the abort signal to fetch', async () => {
+  let seen
+  globalThis.fetch = async (path, init) => {
+    seen = init.signal
+    return new Response('{"done":true}\n')
+  }
+  const controller = new AbortController()
+  await ndjson('/api/servers', {}, () => {}, controller.signal)
+  assert.equal(seen, controller.signal)
+})
+
+test('api errors keep the extra response fields', async () => {
+  respond(['{"error":"호스트 키를 확인해 주세요.","host_key_fingerprint":"SHA256:abc"}'], { status: 409 })
+  await assert.rejects(api('PATCH', '/api/servers/1', {}), { status: 409, error: '호스트 키를 확인해 주세요.', host_key_fingerprint: 'SHA256:abc' })
 })

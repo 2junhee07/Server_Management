@@ -1,22 +1,22 @@
-import { html } from './dom.js'
 import { render as login } from './views/login.js'
 import { render as dashboard } from './views/dashboard.js'
 import { render as detail } from './views/detail.js'
 import { render as running } from './views/running.js'
-
-const stub = title => el => {
-  el.innerHTML = html`<div class="page"><section class="pnl stub"><h1 class="dh title">${title}</h1></section></div>`
-}
+import { render as edit } from './views/edit.js'
+import { render as add } from './views/add.js'
+import { render as consoleView } from './views/console.js'
+import { render as audit } from './views/audit.js'
+import { render as settings } from './views/settings.js'
 
 const routes = [
   [/^\/$/, dashboard],
   [/^\/s\/(?<id>\d+)$/, detail],
   [/^\/s\/(?<id>\d+)\/running$/, running],
-  [/^\/s\/(?<id>\d+)\/edit$/, stub('정보 수정')],
-  [/^\/add$/, stub('서버 추가')],
-  [/^\/console\/(?<id>\d+)$/, stub('웹 콘솔')],
-  [/^\/audit$/, stub('감사 로그')],
-  [/^\/settings$/, stub('설정')],
+  [/^\/s\/(?<id>\d+)\/edit$/, edit],
+  [/^\/add$/, add],
+  [/^\/console\/(?<id>\d+)$/, consoleView],
+  [/^\/audit$/, audit],
+  [/^\/settings$/, settings],
   [/^\/login$/, login],
 ]
 

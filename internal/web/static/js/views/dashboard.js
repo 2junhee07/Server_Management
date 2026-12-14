@@ -88,7 +88,7 @@ export function render(el) {
   </header>
   <div class="cards"></div>
   <section class="pnl events">
-    <h2>기록</h2>
+    <div class="events-head"><h2>기록</h2><a class="events-all" href="#/audit">전체 보기</a></div>
     <div class="scroll"><table class="t ev-t">
       <thead><tr><th scope="col">시간</th><th scope="col">서버</th><th scope="col">내용</th><th scope="col">누가</th></tr></thead>
       <tbody></tbody>
