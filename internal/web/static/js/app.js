@@ -1,14 +1,17 @@
 import { html } from './dom.js'
 import { render as login } from './views/login.js'
+import { render as dashboard } from './views/dashboard.js'
+import { render as detail } from './views/detail.js'
+import { render as running } from './views/running.js'
 
 const stub = title => el => {
   el.innerHTML = html`<div class="page"><section class="pnl stub"><h1 class="dh title">${title}</h1></section></div>`
 }
 
 const routes = [
-  [/^\/$/, stub('대시보드')],
-  [/^\/s\/(?<id>\d+)$/, stub('서버 상세')],
-  [/^\/s\/(?<id>\d+)\/running$/, stub('실행 중')],
+  [/^\/$/, dashboard],
+  [/^\/s\/(?<id>\d+)$/, detail],
+  [/^\/s\/(?<id>\d+)\/running$/, running],
   [/^\/s\/(?<id>\d+)\/edit$/, stub('정보 수정')],
   [/^\/add$/, stub('서버 추가')],
   [/^\/console\/(?<id>\d+)$/, stub('웹 콘솔')],

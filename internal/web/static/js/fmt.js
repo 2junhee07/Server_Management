@@ -59,3 +59,102 @@ export function statusText(live, now = Date.now()) {
       return { text: '정상', tone: 'normal' }
   }
 }
+
+const groupOf = { warn: 'check', offline: 'down', off: 'off' }
+
+export function statusGroup(s) {
+  return s.err && s.err.includes('호스트 키') ? 'check' : groupOf[s.status] || 'ok'
+}
+
+export function usage(used, total) {
+  const [u, unit] = bytes(used).split(' ')
+  const t = bytes(total)
+  return t.endsWith(' ' + unit) ? u + ' / ' + t : bytes(used) + ' / ' + t
+}
+
+export function isUp(s) {
+  return !!s.sample && (s.status === 'ok' || s.status === 'warn')
+}
+
+export function gauges(s) {
+  const smp = isUp(s) ? s.sample : null
+  const disk = smp && (smp.disks || []).filter(d => d.total > 0).reduce((a, d) => (a && a.used / a.total >= d.used / d.total ? a : d), null)
+  const gauge = (label, cond, pct, sub) => ({
+    label,
+    pct,
+    sub,
+    num: pct != null ? Math.round(pct) + '%' : smp ? '-' : '--',
+    hot: pct != null && (pct >= 85 || (s.conds || []).includes(cond)),
+  })
+  return [
+    gauge('CPU', 'cpu', smp ? smp.cpu_pct : null, s.sys ? s.sys.cores + '코어' : ''),
+    gauge('메모리', 'mem', smp && smp.mem_total ? smp.mem_used / smp.mem_total * 100 : null, smp ? usage(smp.mem_used, smp.mem_total) : ''),
+    { ...gauge('디스크', 'disk', disk ? disk.used / disk.total * 100 : null, disk ? usage(disk.used, disk.total) : ''), mount: disk ? disk.mount : '' },
+  ]
+}
+
+const pad = n => String(n).padStart(2, '0')
+
+export function hhmm(ms) {
+  const d = new Date(ms)
+  return pad(d.getHours()) + ':' + pad(d.getMinutes())
+}
+
+export function clock(d) {
+  return hhmm(d) + ':' + pad(d.getSeconds())
+}
+
+export function eventTime(ms, now = Date.now()) {
+  const d = new Date(ms)
+  if (d.toDateString() === new Date(now).toDateString()) return hhmm(ms)
+  return pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + hhmm(ms)
+}
+
+export function day(ms) {
+  const d = new Date(ms)
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())
+}
+
+const round1 = n => Math.round(n * 10) / 10
+const clamp = (n, lo, hi) => Math.min(Math.max(n, lo), hi)
+
+export function chartPaths(points, pick, { from, to, bucket, max, w = 600, h = 150 }) {
+  const runs = []
+  let prev = -Infinity
+  for (const p of points) {
+    if (p.t - prev > bucket) runs.push([])
+    prev = p.t
+    runs.at(-1).push([round1(clamp((p.t - from) / (to - from), 0, 1) * w), round1(h - clamp(pick(p), 0, max) / max * h)])
+  }
+  return runs.map(run => {
+    const line = run.join(' ')
+    return { line, area: run[0][0] + ',' + h + ' ' + line + ' ' + run.at(-1)[0] + ',' + h }
+  })
+}
+
+export function niceMax(v) {
+  if (!(v > 1)) return 1
+  const step = 10 ** Math.floor(Math.log10(v))
+  return [1, 2, 5, 10].map(k => k * step).find(c => c >= v)
+}
+
+export function eventLine(ev) {
+  const prefix = '[server-hub] ' + ev.server_name + ' '
+  const text = ev.msg.startsWith(prefix) ? ev.msg.slice(prefix.length) : ev.msg
+  const tone = ev.kind !== 'alert' ? '' : text.includes('응답 없음') ? 'red' : text.includes('기준') ? 'amber' : ''
+  return { text, tone }
+}
+
+export function addrText(a) {
+  if (['0.0.0.0', '::', '*', ''].includes(a)) return '모든 주소'
+  return a === '::1' || a.startsWith('127.') ? a + '만' : a
+}
+
+export function alertText(th) {
+  return [
+    '디스크 ' + th.disk_pct + '%',
+    '응답 없음 ' + th.offline_min + '분',
+    th.cpu_on && 'CPU ' + th.cpu_pct + '% 5분',
+    th.mem_on && '메모리 ' + th.mem_pct + '% 5분',
+  ].filter(Boolean).join(', ')
+}
