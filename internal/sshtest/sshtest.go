@@ -23,6 +23,8 @@ type Server struct {
 	HostSigner ssh.Signer
 	// KeyboardInteractiveOnly disables plain password auth (PasswordAuthentication no).
 	KeyboardInteractiveOnly bool
+	// ExtraHostSigners are additional host keys (e.g. a second key type).
+	ExtraHostSigners []ssh.Signer
 
 	mu   sync.Mutex
 	cmds []string
@@ -81,6 +83,9 @@ func Start(t *testing.T, s *Server) (host string, port int) {
 		}
 	}
 	cfg.AddHostKey(s.HostSigner)
+	for _, hs := range s.ExtraHostSigners {
+		cfg.AddHostKey(hs)
+	}
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -159,10 +164,10 @@ func (s *Server) session(user string, ch ssh.Channel, reqs <-chan *ssh.Request) 
 			r.Reply(false, nil)
 			continue
 		}
-		r.Reply(true, nil)
 		s.mu.Lock()
 		s.cmds = append(s.cmds, p.Cmd)
 		s.mu.Unlock()
+		r.Reply(true, nil)
 		code := 0
 		if s.Handle != nil {
 			code = s.Handle(user, p.Cmd, ch, ch, ch.Stderr())

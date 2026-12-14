@@ -9,6 +9,7 @@ import (
 	"net"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -49,8 +50,9 @@ func Fingerprint(authorizedKey string) string {
 
 func methods(a Auth) ([]ssh.AuthMethod, error) {
 	var m []ssh.AuthMethod
+	var signers []ssh.Signer
 	if a.Signer != nil {
-		m = append(m, ssh.PublicKeys(a.Signer))
+		signers = append(signers, a.Signer)
 	}
 	if len(a.PrivateKey) > 0 {
 		s, err := ssh.ParsePrivateKey(a.PrivateKey)
@@ -61,7 +63,10 @@ func methods(a Auth) ([]ssh.AuthMethod, error) {
 		if err != nil {
 			return nil, errors.New("개인 키를 읽을 수 없어요")
 		}
-		m = append(m, ssh.PublicKeys(s))
+		signers = append(signers, s)
+	}
+	if len(signers) > 0 { // one publickey method: x/crypto skips a second one
+		m = append(m, ssh.PublicKeys(signers...))
 	}
 	if a.Password != "" {
 		pw := a.Password
@@ -98,6 +103,21 @@ func Dial(ctx context.Context, host string, port int, user string, a Auth, pinne
 			return nil
 		},
 	}
+	if pinned != "" {
+		pk, _, _, _, perr := ssh.ParseAuthorizedKey([]byte(pinned))
+		if perr != nil {
+			return nil, ErrHostKeyMismatch
+		}
+		if pk.Type() == ssh.KeyAlgoRSA {
+			cfg.HostKeyAlgorithms = []string{ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256}
+		} else {
+			cfg.HostKeyAlgorithms = []string{pk.Type()}
+		}
+	} else {
+		// fixed plain-key order (no certs) so the TOFU pin is the key OpenSSH shows first
+		cfg.HostKeyAlgorithms = []string{ssh.KeyAlgoED25519, ssh.KeyAlgoECDSA256, ssh.KeyAlgoECDSA384,
+			ssh.KeyAlgoECDSA521, ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256}
+	}
 	nc, err := (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
 	if err != nil {
 		return nil, err
@@ -111,8 +131,11 @@ func Dial(ctx context.Context, host string, port int, user string, a Auth, pinne
 	}
 	if err != nil {
 		nc.Close()
+		var algErr *ssh.AlgorithmNegotiationError
 		switch {
 		case mismatch:
+			return nil, ErrHostKeyMismatch
+		case pinned != "" && errors.As(err, &algErr) && algErr.What == "host key":
 			return nil, ErrHostKeyMismatch
 		case ctx.Err() != nil:
 			return nil, ctx.Err()
@@ -127,21 +150,33 @@ func Dial(ctx context.Context, host string, port int, user string, a Auth, pinne
 
 // Run executes cmd, feeding stdin, and returns stdout. A non-zero exit is a *RunError.
 func (c *Client) Run(ctx context.Context, cmd string, stdin []byte) ([]byte, error) {
-	s, err := c.NewSession()
-	if err != nil {
-		return nil, err
-	}
-	defer s.Close()
 	var out, errb bytes.Buffer
-	s.Stdout, s.Stderr = &out, &errb
-	if stdin != nil {
-		s.Stdin = bytes.NewReader(stdin)
-	}
+	var s *ssh.Session
+	var mu sync.Mutex // guards s between the goroutine and the cancel path
 	done := make(chan error, 1)
-	go func() { done <- s.Run(cmd) }()
+	go func() {
+		sess, err := c.NewSession()
+		if err != nil {
+			done <- err
+			return
+		}
+		mu.Lock()
+		s = sess
+		mu.Unlock()
+		sess.Stdout, sess.Stderr = &out, &errb
+		if stdin != nil {
+			sess.Stdin = bytes.NewReader(stdin)
+		}
+		done <- sess.Run(cmd)
+		sess.Close()
+	}()
 	select {
 	case <-ctx.Done():
-		s.Close()
+		mu.Lock()
+		if s != nil {
+			s.Close()
+		}
+		mu.Unlock()
 		return nil, ctx.Err()
 	case err := <-done:
 		var ee *ssh.ExitError

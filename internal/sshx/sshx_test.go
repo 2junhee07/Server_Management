@@ -2,10 +2,14 @@ package sshx
 
 import (
 	"context"
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/rand"
+	"encoding/pem"
 	"errors"
 	"io"
+	"net"
 	"strings"
 	"testing"
 	"time"
@@ -155,5 +159,90 @@ func TestRunContextCancel(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("Run did not return")
+	}
+}
+
+func newECDSASigner(t *testing.T) ssh.Signer {
+	t.Helper()
+	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := ssh.NewSignerFromKey(k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestDialPinsED25519First(t *testing.T) {
+	ed, ec := newSigner(t), newECDSASigner(t)
+	host, port := sshtest.Start(t, &sshtest.Server{Passwords: map[string]string{"root": "pw"}, HostSigner: ec, ExtraHostSigners: []ssh.Signer{ed}})
+	c, err := Dial(context.Background(), host, port, "root", Auth{Password: "pw"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if c.HostKey != authorized(ed) {
+		t.Fatalf("pinned %q, want ed25519", c.HostKey)
+	}
+}
+
+func TestDialPinnedNonPreferredKey(t *testing.T) {
+	ed, ec := newSigner(t), newECDSASigner(t)
+	host, port := sshtest.Start(t, &sshtest.Server{Passwords: map[string]string{"root": "pw"}, HostSigner: ed, ExtraHostSigners: []ssh.Signer{ec}})
+	c, err := Dial(context.Background(), host, port, "root", Auth{Password: "pw"}, authorized(ec))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Close()
+}
+
+func TestDialPrivateKeyBytes(t *testing.T) {
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	blk, err := ssh.MarshalPrivateKey(priv, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sp, _ := ssh.NewPublicKey(pub)
+	host, port := sshtest.Start(t, &sshtest.Server{Keys: map[string][]ssh.PublicKey{"root": {sp}}})
+	c, err := Dial(context.Background(), host, port, "root", Auth{PrivateKey: pem.EncodeToMemory(blk)}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Close()
+}
+
+func TestDialPassphraseKey(t *testing.T) {
+	_, priv, _ := ed25519.GenerateKey(rand.Reader)
+	blk, err := ssh.MarshalPrivateKeyWithPassphrase(priv, "", []byte("secret"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = Dial(context.Background(), "127.0.0.1", 1, "root", Auth{PrivateKey: pem.EncodeToMemory(blk)}, "")
+	if err == nil || err.Error() != "개인 키에 암호가 걸려 있어요. 암호 없는 키를 쓰세요." {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestDialCtxDuringHandshake(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		c, err := ln.Accept()
+		if err == nil {
+			defer c.Close()
+			io.Copy(io.Discard, c) // never speaks SSH
+		}
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	_, err = Dial(ctx, "127.0.0.1", ln.Addr().(*net.TCPAddr).Port, "root", Auth{Password: "pw"}, "")
+	if !errors.Is(err, context.DeadlineExceeded) || time.Since(start) > 2*time.Second {
+		t.Fatalf("err=%v after %v", err, time.Since(start))
 	}
 }
