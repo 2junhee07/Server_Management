@@ -25,7 +25,7 @@ check-host:
 	$(if $(HOST),,$(error HOST=<hub LXC 주소>를 지정하세요))
 
 deploy: check-host hub
-	scp dist/server-hub-linux-amd64 root@$(HOST):/usr/local/bin/server-hub.new
+	scp dist/server-hub-linux-$(HUB_ARCH) root@$(HOST):/usr/local/bin/server-hub.new
 	ssh root@$(HOST) 'mv /usr/local/bin/server-hub.new /usr/local/bin/server-hub && systemctl restart server-hub'
 
 install-unit: check-host
