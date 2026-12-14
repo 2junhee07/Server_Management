@@ -1,6 +1,6 @@
 import { api, live } from '../api.js'
 import { html } from '../dom.js'
-import { segments, mbps, bytes, uptime, statusText, isUp, gauges, day, chartPaths, niceMax, alertText } from '../fmt.js'
+import { segments, mbps, bytes, uptime, statusText, isUp, gauges, day, chartPaths, niceMax, alertText, withNote } from '../fmt.js'
 import { openPower } from './power.js'
 
 const minute = 60000
@@ -55,10 +55,10 @@ const tileHtml = withSegs => html`<div class="pnl tile">
   ${withSegs && html`<div class="segs">${Array(20).fill(html`<span class="seg"></span>`)}</div>`}
 </div>`
 
-function paintTiles(el, s) {
+function paintTiles(el, s, th) {
   const up = isUp(s)
   const rows = [
-    ...gauges(s).map(g => ({ ...g, label: g.mount ? g.label + ' ' + g.mount : g.label })),
+    ...gauges(s, th).map(g => ({ ...g, label: g.mount ? g.label + ' ' + g.mount : g.label })),
     { label: '네트워크', sub: 'Mbps', num: up ? '↓' + mbps(s.rx_bps) + ' ↑' + mbps(s.tx_bps) : '--' },
     { label: '부하 평균', sub: '1분 기준', num: up ? s.sample.load[0].toFixed(2) : '--' },
   ]
@@ -68,7 +68,7 @@ function paintTiles(el, s) {
     tile.querySelector('.tile-label').textContent = r.label
     tile.querySelector('.tile-sub').textContent = r.sub
     tile.querySelector('.tile-num').textContent = r.num
-    const segs = segments(r.pct ?? 0)
+    const segs = segments(r.pct ?? 0, 20, r.limit)
     tile.querySelectorAll('.seg').forEach((seg, j) => (seg.className = 'seg ' + segs[j]))
   })
 }
@@ -102,10 +102,9 @@ function chartsHtml(points, range, s, th) {
 
 function infoHtml(s, th) {
   const sys = s.sys
-  const cpu = sys ? sys.cores + '코어 (' + [sys.cpu_model, sys.virt && sys.virt + ' 가상'].filter(Boolean).join(', ') + ')' : '-'
   const rows = [
-    ['운영체제', sys ? sys.os + ' (커널 ' + sys.kernel + ')' : '-'],
-    ['CPU', cpu],
+    ['운영체제', sys ? withNote(sys.os, [sys.kernel && '커널 ' + sys.kernel]) : '-'],
+    ['CPU', sys ? withNote(sys.cores ? sys.cores + '코어' : '', [sys.cpu_model, sys.virt && sys.virt + ' 가상']) : '-'],
     ['에이전트', s.agent_version ? s.agent_version + ', 2초마다 보고' : '-'],
     ['SSH 접속', 'root@' + s.host + ':' + s.port],
     ['등록일', day(s.created_at)],
@@ -138,25 +137,29 @@ export async function render(el, { id }) {
   <dl class="pnl info">${infoHtml(s, th)}</dl>
 </div>`
   wireHead(el, s)
-  paintTiles(el, s)
+  paintTiles(el, s, th)
   const charts = el.querySelector('.charts')
   const chartsErr = el.querySelector('.charts-er')
-  let shown = ''
+  let request = 0
   const loadCharts = async key => {
-    shown = key
+    const mine = ++request
     for (const b of el.querySelectorAll('.rg')) b.setAttribute('aria-pressed', b.dataset.range === key)
+    chartsErr.textContent = ''
+    charts.innerHTML = html`${chartsHtml([], ranges[key], s, th)}`
+    charts.setAttribute('aria-busy', 'true')
     try {
       const { points } = await api('GET', '/api/servers/' + id + '/metrics?range=' + key)
-      if (shown !== key) return
-      chartsErr.textContent = ''
+      if (mine !== request) return
       charts.innerHTML = html`${chartsHtml(points, ranges[key], s, th)}`
     } catch (err) {
-      if (shown === key) chartsErr.textContent = err.error
+      if (mine === request) chartsErr.textContent = err.error ?? '불러오지 못했어요.'
+    } finally {
+      if (mine === request) charts.setAttribute('aria-busy', 'false')
     }
   }
   el.querySelector('.ranges').addEventListener('click', e => {
     const b = e.target.closest('.rg')
-    if (b && b.dataset.range !== shown) loadCharts(b.dataset.range)
+    if (b) loadCharts(b.dataset.range)
   })
   loadCharts('1h')
   return live(items => {
@@ -164,6 +167,6 @@ export async function render(el, { id }) {
     if (!l) return
     Object.assign(s, l)
     paintHead(el, s)
-    paintTiles(el, s)
+    paintTiles(el, s, th)
   })
 }

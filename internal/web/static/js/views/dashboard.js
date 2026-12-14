@@ -34,7 +34,7 @@ const cardHtml = s => html`<a class="pnl card" href="#/s/${s.id}" data-id="${s.i
   </div>
 </a>`
 
-function paintCard(el, s, now) {
+function paintCard(el, s, now, th) {
   const st = statusText(s, now)
   const up = isUp(s)
   el.dataset.tone = st.tone
@@ -43,9 +43,9 @@ function paintCard(el, s, now) {
   el.querySelector('.st').className = 'st tone-' + st.tone
   el.querySelector('.st-text').textContent = st.text
   const rows = el.querySelectorAll('.gauge')
-  gauges(s).forEach((g, i) => {
+  gauges(s, th).forEach((g, i) => {
     const row = rows[i]
-    const segs = segments(g.pct ?? 0)
+    const segs = segments(g.pct ?? 0, 20, g.limit)
     row.querySelector('.segs').setAttribute('aria-label', g.label + ' ' + g.num)
     row.querySelectorAll('.seg').forEach((seg, j) => (seg.className = 'seg ' + segs[j]))
     const num = row.querySelector('.g-num')
@@ -63,6 +63,8 @@ function paintDots(el, s) {
   dots.setAttribute('aria-label', s.name + ' 최근 60분 CPU, 밝을수록 높음')
   dots.querySelectorAll('.dot').forEach((dot, i) => (dot.className = 'dot ' + minuteShade(s.minutes[i])))
 }
+
+const failText = err => err.error ?? '불러오지 못했어요.'
 
 const eventsHtml = events => events.length
   ? events.map(ev => {
@@ -98,6 +100,7 @@ export function render(el) {
   const clockEl = el.querySelector('.clock')
   const eventsBody = el.querySelector('.ev-t tbody')
   let servers = []
+  let th = null
   let cards = new Map()
   let shownIds = null
   let loading = null
@@ -123,7 +126,7 @@ export function render(el) {
 
   const paintAll = () => {
     const now = Date.now()
-    for (const s of servers) paintCard(cards.get(s.id), s, now)
+    for (const s of servers) paintCard(cards.get(s.id), s, now, th)
     summary()
   }
 
@@ -142,22 +145,34 @@ export function render(el) {
     filter()
   }
 
-  const load = () => (loading ??= Promise.all([api('GET', '/api/servers'), api('GET', '/api/events?limit=5')])
-    .then(([list, events]) => {
+  const load = () => (loading ??= Promise.all([api('GET', '/api/servers'), api('GET', '/api/settings').then(r => r.thresholds, () => th)])
+    .then(([list, thresholds]) => {
+      th = thresholds
       show(list)
-      eventsBody.innerHTML = html`${eventsHtml(events)}`
     })
     .catch(err => {
-      if (!servers.length) grid.innerHTML = html`<p class="er">${err.error}</p>`
+      if (servers.length) return
+      shownIds = null
+      grid.innerHTML = html`<p class="er">${failText(err)}</p>`
     })
     .finally(() => (loading = null)))
 
+  const loadEvents = () => api('GET', '/api/events?limit=5').then(
+    events => (eventsBody.innerHTML = html`${eventsHtml(events)}`),
+    err => (eventsBody.innerHTML = html`<tr><td colspan="4" class="tone-red">${failText(err)}</td></tr>`),
+  )
+
+  const reload = () => {
+    load()
+    loadEvents()
+  }
+
   const tick = () => (clockEl.textContent = clock(new Date()))
   tick()
-  load()
+  reload()
   search.addEventListener('input', filter)
   const clockTimer = setInterval(tick, 1000)
-  const reloadTimer = setInterval(load, 60000)
+  const reloadTimer = setInterval(reload, 60000)
   const stopLive = live(items => {
     let unknown = false
     for (const l of items) {

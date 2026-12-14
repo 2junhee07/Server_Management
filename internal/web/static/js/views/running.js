@@ -18,7 +18,7 @@ const acts = {
 function rowHtml(c, busy) {
   const running = c.state === 'running'
   const state = busy ? ['busy', acts[busy].busy] : running ? ['run', '실행 중'] : ['stop', '멈춤']
-  const button = (act, label) => html`<button class="ob sb" type="button" data-act="${act}" ${busy && html`disabled`}>${label}</button>`
+  const button = (act, label) => html`<button class="ob sb" type="button" data-act="${act}" ${busy && html`aria-disabled="true"`}>${label}</button>`
   return html`<tr data-id="${c.id}">
   <th scope="row">${c.name}</th>
   <td class="dim">${c.image}</td>
@@ -98,6 +98,19 @@ export async function render(el, { id }) {
     const body = box.querySelector('.ct-t tbody')
     if (body) body.innerHTML = html`${inv.containers.map(c => rowHtml(c, busy.get(c.id)))}`
   }
+  const rowOf = id => [...box.querySelectorAll('.ct-t tbody tr')].find(r => r.dataset.id === id)
+  const focusIn = (tr, act) => (tr.querySelector('[data-act="' + act + '"]') || tr.querySelector('button')).focus()
+  const paintRow = id => {
+    const tr = rowOf(id)
+    const ct = inv && inv.containers.find(c => c.id === id)
+    if (!tr || !ct) return
+    const focused = tr.contains(document.activeElement) && document.activeElement.dataset.act
+    const holder = document.createElement('tbody')
+    holder.innerHTML = rowHtml(ct, busy.get(id))
+    const next = holder.firstElementChild
+    tr.replaceWith(next)
+    if (focused) focusIn(next, focused)
+  }
   const setToast = (text, bad) => {
     const toast = box.querySelector('.toast')
     if (!toast) return
@@ -105,10 +118,15 @@ export async function render(el, { id }) {
     toast.classList.toggle('bad', !!bad)
   }
   const showAsk = next => {
+    const prev = ask
     ask = next
     const panel = box.querySelector('.ask')
     panel.hidden = !ask
-    if (!ask) return
+    if (!ask) {
+      const tr = prev && rowOf(prev.ct.id)
+      if (tr) focusIn(tr, prev.act)
+      return
+    }
     const a = acts[ask.act]
     panel.classList.toggle('stop', ask.act === 'stop')
     panel.querySelector('.ask-title').textContent = ask.ct.name + ' ' + a.title
@@ -119,7 +137,7 @@ export async function render(el, { id }) {
 
   const run = async (ct, act) => {
     busy.set(ct.id, act)
-    paintRows()
+    paintRow(ct.id)
     setToast('')
     try {
       const next = await api('POST', '/api/servers/' + s.id + '/docker', { action: act, id: ct.id })
@@ -129,7 +147,7 @@ export async function render(el, { id }) {
       setToast(err.error, true)
     } finally {
       busy.delete(ct.id)
-      paintRows()
+      paintRow(ct.id)
     }
   }
 
@@ -143,7 +161,7 @@ export async function render(el, { id }) {
       asof.textContent = hhmm(Date.now()) + ' 기준'
     } catch (err) {
       inv = null
-      box.innerHTML = html`<section class="pnl sec"><p class="er sec-er">${err.error}</p></section>`
+      box.innerHTML = html`<section class="pnl sec"><p class="er sec-er">${err.error ?? '불러오지 못했어요.'}</p></section>`
     } finally {
       refresh.disabled = false
     }
@@ -159,7 +177,7 @@ export async function render(el, { id }) {
       return run(ct, act)
     }
     const ct = b.dataset.act && inv.containers.find(c => c.id === b.closest('tr').dataset.id)
-    if (!ct) return
+    if (!ct || busy.has(ct.id)) return
     if (b.dataset.act === 'start') run(ct, 'start')
     else showAsk({ ct, act: b.dataset.act })
   })

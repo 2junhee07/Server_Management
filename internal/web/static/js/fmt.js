@@ -76,15 +76,21 @@ export function isUp(s) {
   return !!s.sample && (s.status === 'ok' || s.status === 'warn')
 }
 
-export function gauges(s) {
+export function gauges(s, th) {
   const smp = isUp(s) ? s.sample : null
   const disk = smp && (smp.disks || []).filter(d => d.total > 0).reduce((a, d) => (a && a.used / a.total >= d.used / d.total ? a : d), null)
+  const limits = {
+    cpu: th && th.cpu_on ? th.cpu_pct : 85,
+    mem: th && th.mem_on ? th.mem_pct : 85,
+    disk: th ? th.disk_pct : 85,
+  }
   const gauge = (label, cond, pct, sub) => ({
     label,
     pct,
     sub,
+    limit: limits[cond],
     num: pct != null ? Math.round(pct) + '%' : smp ? '-' : '--',
-    hot: pct != null && (pct >= 85 || (s.conds || []).includes(cond)),
+    hot: pct != null && (pct >= limits[cond] || (s.conds || []).includes(cond)),
   })
   return [
     gauge('CPU', 'cpu', smp ? smp.cpu_pct : null, s.sys ? s.sys.cores + '코어' : ''),
@@ -157,4 +163,9 @@ export function alertText(th) {
     th.cpu_on && 'CPU ' + th.cpu_pct + '% 5분',
     th.mem_on && '메모리 ' + th.mem_pct + '% 5분',
   ].filter(Boolean).join(', ')
+}
+
+export function withNote(main, notes) {
+  const note = notes.filter(Boolean).join(', ')
+  return [main, note && '(' + note + ')'].filter(Boolean).join(' ') || '-'
 }

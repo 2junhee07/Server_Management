@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { segments, shade, minuteShade, mbps, bytes, uptime, statusText, statusGroup, usage, gauges, clock, eventTime, day, chartPaths, niceMax, eventLine, addrText, alertText } from './fmt.js'
+import { segments, shade, minuteShade, mbps, bytes, uptime, statusText, statusGroup, usage, gauges, clock, eventTime, day, chartPaths, niceMax, eventLine, addrText, alertText, withNote } from './fmt.js'
 
 test('segments', () => {
   assert.deepEqual(segments(87).slice(16), ['on', 'hot-on', 'hot-off', 'hot-off'])
@@ -78,6 +78,17 @@ test('gauges', () => {
   const down = gauges({ status: 'offline', conds: ['offline'], sample, sys: { cores: 4 } })
   assert.deepEqual(down.map(g => [g.num, g.pct, g.sub]), [['--', null, '4코어'], ['--', null, ''], ['--', null, '']])
   assert.equal(gauges({ status: 'ok', conds: [], sample: { ...sample, cpu_pct: 85 }, sys: null })[0].hot, true)
+  assert.deepEqual(up.map(g => g.limit), [85, 85, 85])
+})
+
+test('gauges use alert thresholds', () => {
+  const GB = 1024 ** 3
+  const s = { status: 'ok', conds: [], sys: null, sample: { cpu_pct: 88, mem_used: 88 * GB, mem_total: 100 * GB, disks: [{ mount: '/', used: 87 * GB, total: 100 * GB }] } }
+  const th = { offline_min: 5, disk_pct: 90, cpu_pct: 95, mem_pct: 80, cpu_on: false, mem_on: false }
+  assert.deepEqual(gauges(s, th).map(g => [g.limit, g.hot]), [[85, true], [85, true], [90, false]])
+  assert.deepEqual(gauges(s, { ...th, cpu_on: true, mem_on: true }).map(g => [g.limit, g.hot]), [[95, false], [80, true], [90, false]])
+  assert.deepEqual(gauges(s, { ...th, disk_pct: 80 })[2].hot, true)
+  assert.deepEqual(gauges(s, null).map(g => g.limit), [85, 85, 85])
 })
 
 test('clock, eventTime, day', () => {
@@ -119,4 +130,12 @@ test('addrText', () => {
 test('alertText', () => {
   assert.equal(alertText({ offline_min: 5, disk_pct: 85, cpu_pct: 90, mem_pct: 90, cpu_on: false, mem_on: false }), '디스크 85%, 응답 없음 5분')
   assert.equal(alertText({ offline_min: 3, disk_pct: 90, cpu_pct: 80, mem_pct: 95, cpu_on: true, mem_on: true }), '디스크 90%, 응답 없음 3분, CPU 80% 5분, 메모리 95% 5분')
+})
+
+test('withNote', () => {
+  assert.equal(withNote('4코어', ['QEMU', 'kvm 가상']), '4코어 (QEMU, kvm 가상)')
+  assert.equal(withNote('4코어', ['', '']), '4코어')
+  assert.equal(withNote('Debian 12', ['']), 'Debian 12')
+  assert.equal(withNote('', ['커널 6.1']), '(커널 6.1)')
+  assert.equal(withNote('', ['']), '-')
 })

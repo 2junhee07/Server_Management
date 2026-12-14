@@ -46,6 +46,7 @@ export function openPower(host, server, action) {
     go.textContent = w.label
     go.classList.toggle('danger', act.value === 'poweroff')
   }
+  let sending = false
   const clearError = () => {
     message.textContent = ''
     confirm.classList.remove('bad')
@@ -57,22 +58,31 @@ export function openPower(host, server, action) {
   })
   confirm.addEventListener('input', () => {
     clearError()
-    go.disabled = !confirm.value
+    go.disabled = sending || !confirm.value
   })
-  form.querySelector('.pw-cancel').addEventListener('click', () => dialog.close())
+  form.querySelector('.pw-cancel').addEventListener('click', () => {
+    if (!sending) dialog.close()
+  })
+  dialog.addEventListener('cancel', e => {
+    if (sending) e.preventDefault()
+  })
   form.addEventListener('submit', async e => {
     e.preventDefault()
+    if (sending) return
+    sending = true
     clearError()
     go.disabled = true
     const chosen = act.value
     try {
       await api('POST', '/api/servers/' + server.id + '/power', { action: chosen, confirm_name: confirm.value })
     } catch (err) {
+      sending = false
       message.textContent = err.error
       confirm.classList.add('bad')
       go.disabled = !confirm.value
       return
     }
+    sending = false
     form.outerHTML = html`<div class="pw-done">
   <h1 id="pw-title" class="dh pw-title">${server.name} ${words[chosen].label} 명령 보냄</h1>
   <p class="pw-warn">${words[chosen].done}</p>
