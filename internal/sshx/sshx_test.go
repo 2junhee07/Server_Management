@@ -246,3 +246,11 @@ func TestDialCtxDuringHandshake(t *testing.T) {
 		t.Fatalf("err=%v after %v", err, time.Since(start))
 	}
 }
+
+func TestDialPinnedKeyTypeAbsent(t *testing.T) {
+	host, port := sshtest.Start(t, &sshtest.Server{Passwords: map[string]string{"root": "pw"}, HostSigner: newECDSASigner(t)})
+	_, err := Dial(context.Background(), host, port, "root", Auth{Password: "pw"}, authorized(newSigner(t)))
+	if !errors.Is(err, ErrHostKeyMismatch) {
+		t.Fatalf("err = %v", err)
+	}
+}

@@ -162,7 +162,13 @@ func (c *Client) Run(ctx context.Context, cmd string, stdin []byte) ([]byte, err
 		}
 		mu.Lock()
 		s = sess
+		cancelled := ctx.Err() != nil // ctx fired while NewSession was in flight: never start the command
 		mu.Unlock()
+		if cancelled {
+			sess.Close()
+			done <- ctx.Err()
+			return
+		}
 		sess.Stdout, sess.Stderr = &out, &errb
 		if stdin != nil {
 			sess.Stdin = bytes.NewReader(stdin)
