@@ -72,3 +72,12 @@ func TestReadSysInfo(t *testing.T) {
 		t.Fatalf("%+v", s)
 	}
 }
+
+func TestPath(t *testing.T) {
+	if got := Path("", "proc/stat"); got != "/proc/stat" {
+		t.Error(got)
+	}
+	if got := Path("/x", "proc/stat"); got != "/x/proc/stat" {
+		t.Error(got)
+	}
+}

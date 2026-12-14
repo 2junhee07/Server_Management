@@ -34,8 +34,16 @@ var (
 	}
 )
 
+// Path joins root and rel; an empty root means the real filesystem root.
+func Path(root, rel string) string {
+	if root == "" {
+		root = "/"
+	}
+	return filepath.Join(root, rel)
+}
+
 func readFile(root, rel string) (string, error) {
-	b, err := os.ReadFile(filepath.Join(root, rel))
+	b, err := os.ReadFile(Path(root, rel))
 	return string(b), err
 }
 
@@ -173,7 +181,7 @@ func init() {
 }
 
 func ReadMounts(root string) ([]Mount, error) {
-	f, err := os.Open(filepath.Join(root, "proc/self/mounts"))
+	f, err := os.Open(Path(root, "proc/self/mounts"))
 	if err != nil {
 		return nil, err
 	}

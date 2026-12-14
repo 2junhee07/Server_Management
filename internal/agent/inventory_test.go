@@ -34,7 +34,7 @@ func TestParseDockerPS(t *testing.T) {
 
 func TestParseSS(t *testing.T) {
 	ps := ParseSS(fixture(t, "ss.txt"))
-	if len(ps) != 4 {
+	if len(ps) != 6 {
 		t.Fatalf("%+v", ps)
 	}
 	if ps[2].Proto != "tcp" || ps[2].Addr != "0.0.0.0" || ps[2].Port != 22 || ps[2].Process != "sshd" {
@@ -45,6 +45,14 @@ func TestParseSS(t *testing.T) {
 	}
 	if ps[1].Proto != "udp" || ps[1].Addr != "*" || ps[1].Port != 68 || ps[1].Process != "" {
 		t.Errorf("%+v", ps[1])
+	}
+}
+
+func TestParseSSScope(t *testing.T) {
+	for _, i := range []int{4, 5} {
+		if p := ParseSS(fixture(t, "ss.txt"))[i]; p.Addr != "fe80::1" || p.Port != 546 {
+			t.Errorf("%d: %+v", i, p)
+		}
 	}
 }
 

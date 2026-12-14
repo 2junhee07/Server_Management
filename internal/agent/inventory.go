@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/2junhee07/Server_Management/internal/agent/procfs"
 	"github.com/2junhee07/Server_Management/internal/proto"
 )
 
@@ -80,7 +81,13 @@ func ParseSS(out []byte) []proto.Port {
 		if err != nil {
 			continue
 		}
-		p := proto.Port{Proto: f[0], Addr: strings.Trim(f[4][:i], "[]"), Port: n}
+		addr := strings.Trim(f[4][:i], "[]")
+		if j := strings.Index(f[4][:i], "]%"); j >= 0 { // [fe80::1]%eth0:546
+			addr = strings.Trim(f[4][:j], "[]")
+		} else if j := strings.IndexByte(addr, '%'); j >= 0 { // fe80::1%eth0:546
+			addr = addr[:j]
+		}
+		p := proto.Port{Proto: f[0], Addr: addr, Port: n}
 		if m := ssProc.FindStringSubmatch(l); m != nil {
 			p.Process = m[1]
 		}
@@ -98,7 +105,7 @@ type procTimes struct {
 // parentheses, so fields are counted after the last ')'.
 func readTicks(root string) map[int]procTimes {
 	m := map[int]procTimes{}
-	paths, _ := filepath.Glob(filepath.Join(root, "proc", "[0-9]*", "stat"))
+	paths, _ := filepath.Glob(procfs.Path(root, "proc/[0-9]*/stat"))
 	for _, p := range paths {
 		pid, err := strconv.Atoi(filepath.Base(filepath.Dir(p)))
 		b, rerr := os.ReadFile(p)
@@ -125,7 +132,7 @@ func readTicks(root string) map[int]procTimes {
 }
 
 func readRSS(root string, pid int) uint64 {
-	b, err := os.ReadFile(filepath.Join(root, "proc", strconv.Itoa(pid), "statm"))
+	b, err := os.ReadFile(procfs.Path(root, "proc/"+strconv.Itoa(pid)+"/statm"))
 	if err != nil {
 		return 0
 	}
@@ -142,7 +149,7 @@ func readRSS(root string, pid int) uint64 {
 func TopProcs(root string, gap time.Duration, sleep func(time.Duration)) ([]proto.Proc, error) {
 	first := readTicks(root)
 	if len(first) == 0 {
-		return nil, errors.New("no processes readable under " + root + "/proc")
+		return nil, errors.New("no processes readable under /proc")
 	}
 	sleep(gap)
 	second := readTicks(root)
@@ -211,7 +218,7 @@ func Collect(ctx context.Context, root string, ex Exec) proto.Inventory {
 	return inv
 }
 
-var containerID = regexp.MustCompile(`^([0-9a-f]{12}|[0-9a-f]{64})$`)
+var containerID = regexp.MustCompile(`^[0-9a-f]{12,64}$`)
 
 func ValidContainerID(id string) bool { return containerID.MatchString(id) }
 

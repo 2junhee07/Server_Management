@@ -2,3 +2,5 @@ udp   UNCONN 0      0            0.0.0.0:68        0.0.0.0:*    users:(("dhclien
 udp   UNCONN 0      0                  *:68              *:*
 tcp   LISTEN 0      128          0.0.0.0:22        0.0.0.0:*    users:(("sshd",pid=812,fd=3))
 tcp   LISTEN 0      244             [::]:5432         [::]:*    users:(("postgres",pid=900,fd=5))
+udp   UNCONN 0      0       [fe80::1]%eth0:546           [::]:*    users:(("dhclient",pid=640,fd=7))
+udp   UNCONN 0      0        fe80::1%eth0:546            [::]:*    users:(("dhclient",pid=640,fd=8))
