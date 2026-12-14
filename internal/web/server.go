@@ -21,19 +21,23 @@ import (
 var staticFiles embed.FS
 
 type Deps struct {
-	Store     *store.Store
-	Manager   *conn.Manager
-	Installer *install.Installer
-	Sessions  *auth.Sessions
-	Limiter   *auth.Limiter
-	Sender    notify.Sender
-	Now       func() time.Time
-	LiveEvery time.Duration
+	Store       *store.Store
+	Manager     *conn.Manager
+	Installer   *install.Installer
+	Sessions    *auth.Sessions
+	Limiter     *auth.Limiter
+	Sender      notify.Sender
+	Now         func() time.Time
+	LiveEvery   time.Duration
+	ConsoleIdle time.Duration
 }
 
 type handler struct {
 	d      Deps
 	authMu sync.Mutex
+
+	containersMu sync.Mutex
+	containers   map[int64]map[string]string
 }
 
 const (
@@ -56,13 +60,26 @@ func New(d Deps) http.Handler {
 	if d.LiveEvery == 0 {
 		d.LiveEvery = 2 * time.Second
 	}
-	h := &handler{d: d}
+	if d.ConsoleIdle == 0 {
+		d.ConsoleIdle = 30 * time.Minute
+	}
+	h := &handler{d: d, containers: map[int64]map[string]string{}}
 	api := http.NewServeMux()
 	api.HandleFunc("POST /api/login", h.login)
 	api.HandleFunc("POST /api/logout", h.logout)
 	api.HandleFunc("GET /api/servers", h.servers)
 	api.HandleFunc("GET /api/servers/{id}", h.server)
 	api.HandleFunc("GET /api/servers/{id}/metrics", h.metrics)
+	api.HandleFunc("POST /api/servers", h.createServer)
+	api.HandleFunc("PATCH /api/servers/{id}", h.updateServer)
+	api.HandleFunc("DELETE /api/servers/{id}", h.deleteServer)
+	api.HandleFunc("POST /api/servers/{id}/test", h.testServer)
+	api.HandleFunc("POST /api/servers/{id}/reinstall-agent", h.reinstallAgent)
+	api.HandleFunc("POST /api/servers/{id}/reinstall", h.reinstall)
+	api.HandleFunc("GET /api/servers/{id}/inventory", h.inventory)
+	api.HandleFunc("POST /api/servers/{id}/docker", h.docker)
+	api.HandleFunc("POST /api/servers/{id}/power", h.power)
+	api.HandleFunc("GET /api/servers/{id}/console", h.console)
 	api.HandleFunc("GET /api/live", h.live)
 	api.HandleFunc("GET /api/events", h.events)
 	api.HandleFunc("GET /api/settings", h.getSettings)
@@ -198,7 +215,11 @@ func clientIP(r *http.Request) string {
 }
 
 func (h *handler) audit(actor, msg string) {
-	ev := store.Event{At: h.d.Now(), Kind: "audit", Msg: msg, Actor: actor}
+	h.auditEvent(store.Event{Msg: msg, Actor: actor})
+}
+
+func (h *handler) auditEvent(ev store.Event) {
+	ev.At, ev.Kind = h.d.Now(), "audit"
 	if err := h.d.Store.AddEvent(ev); err != nil {
 		log.Printf("web: save audit event: %v", err)
 	}

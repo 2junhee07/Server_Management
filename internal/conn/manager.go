@@ -245,7 +245,7 @@ func (m *Manager) run(ctx context.Context, e *entry, srv store.Server) {
 	}
 }
 
-func dialErrText(err error) string {
+func DialErrText(err error) string {
 	switch {
 	case errors.Is(err, sshx.ErrHostKeyMismatch):
 		return "호스트 키가 달라요"
@@ -258,7 +258,7 @@ func dialErrText(err error) string {
 func (m *Manager) connect(ctx context.Context, e *entry, srv store.Server) (sampled bool) {
 	c, err := m.d.Dial(ctx, srv.Host, srv.Port, "root", sshx.Auth{Signer: m.d.Signer}, srv.HostKey)
 	if err != nil {
-		m.mutate(ctx, func() { e.live.Err = dialErrText(err) })
+		m.mutate(ctx, func() { e.live.Err = DialErrText(err) })
 		return false
 	}
 	defer c.Close()

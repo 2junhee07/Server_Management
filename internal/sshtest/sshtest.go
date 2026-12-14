@@ -24,8 +24,28 @@ type Server struct {
 
 	ExtraHostSigners []ssh.Signer
 
-	mu   sync.Mutex
-	cmds []string
+	Shell func(ch ssh.Channel)
+
+	mu      sync.Mutex
+	cmds    []string
+	windows []Window
+}
+
+type Window struct {
+	Term       string
+	Cols, Rows int
+}
+
+func (s *Server) Windows() []Window {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]Window(nil), s.windows...)
+}
+
+func (s *Server) addWindow(w Window) {
+	s.mu.Lock()
+	s.windows = append(s.windows, w)
+	s.mu.Unlock()
 }
 
 func (s *Server) Cmds() []string {
@@ -151,7 +171,24 @@ func (s *Server) serve(nc net.Conn, cfg *ssh.ServerConfig) {
 func (s *Server) session(user string, ch ssh.Channel, reqs <-chan *ssh.Request) {
 	defer ch.Close()
 	for r := range reqs {
-		if r.Type != "exec" {
+		switch {
+		case r.Type == "pty-req" && s.Shell != nil:
+			var p struct {
+				Term             string
+				Cols, Rows, W, H uint32
+				Modes            string
+			}
+			ok := ssh.Unmarshal(r.Payload, &p) == nil
+			if ok {
+				s.addWindow(Window{p.Term, int(p.Cols), int(p.Rows)})
+			}
+			r.Reply(ok, nil)
+			continue
+		case r.Type == "shell" && s.Shell != nil:
+			r.Reply(true, nil)
+			s.shell(ch, reqs)
+			return
+		case r.Type != "exec":
 			r.Reply(false, nil)
 			continue
 		}
@@ -171,4 +208,23 @@ func (s *Server) session(user string, ch ssh.Channel, reqs <-chan *ssh.Request) 
 		ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{uint32(code)}))
 		return
 	}
+}
+
+func (s *Server) shell(ch ssh.Channel, reqs <-chan *ssh.Request) {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		s.Shell(ch)
+		ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{0}))
+		ch.Close()
+	}()
+	for r := range reqs {
+		var p struct{ Cols, Rows, W, H uint32 }
+		ok := r.Type == "window-change" && ssh.Unmarshal(r.Payload, &p) == nil
+		if ok {
+			s.addWindow(Window{Cols: int(p.Cols), Rows: int(p.Rows)})
+		}
+		r.Reply(ok, nil)
+	}
+	<-done
 }
