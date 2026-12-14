@@ -145,9 +145,12 @@ func TestEventsFilter(t *testing.T) {
 func TestDeleteServerKeepsHistory(t *testing.T) {
 	s := newStore(t)
 	id := mustServer(t, s, "gone", "")
-	s.AddEvent(Event{At: time.Now(), ServerID: id, ServerName: "gone", Kind: "audit", Msg: "x"})
-	s.InsertMinute(MinuteRow{ServerID: id, Minute: 1})
-	s.SetAlert(AlertKey{id, "cpu"}, true)
+	must(t, s.AddEvent(Event{At: time.Now(), ServerID: id, ServerName: "gone", Kind: "audit", Msg: "x"}))
+	must(t, s.InsertMinute(MinuteRow{ServerID: id, Minute: 1}))
+	must(t, s.SetAlert(AlertKey{id, "cpu"}, true))
+	if a, err := s.ActiveAlerts(); err != nil || len(a) != 1 {
+		t.Fatal(a, err)
+	}
 	if err := s.DeleteServer(id); err != nil {
 		t.Fatal(err)
 	}
@@ -168,10 +171,10 @@ func TestCleanup(t *testing.T) {
 	now := time.Now()
 	day := 24 * time.Hour
 	for _, d := range []int{31, 29} {
-		s.InsertMinute(MinuteRow{ServerID: 1, Minute: now.Add(-time.Duration(d)*day).Unix() / 60})
+		must(t, s.InsertMinute(MinuteRow{ServerID: 1, Minute: now.Add(-time.Duration(d)*day).Unix() / 60}))
 	}
 	for _, d := range []time.Duration{366, 29} {
-		s.AddEvent(Event{At: now.Add(-d * day), Kind: "audit"})
+		must(t, s.AddEvent(Event{At: now.Add(-d * day), Kind: "audit"}))
 	}
 	if err := s.Cleanup(now); err != nil {
 		t.Fatal(err)
@@ -197,5 +200,36 @@ func TestSettingsJSON(t *testing.T) {
 	}
 	if found, err := s.GetSetting("thresholds", &got); !found || err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatal(found, err, got)
+	}
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAlertStatePersists(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hub.db")
+	s, err := Open(path)
+	must(t, err)
+	k := AlertKey{1, "disk"}
+	must(t, s.SetAlert(k, true))
+	must(t, s.SetAlert(k, true))
+	if a, err := s.ActiveAlerts(); err != nil || len(a) != 1 || !a[k] {
+		t.Fatal(a, err)
+	}
+	must(t, s.Close())
+
+	s, err = Open(path) // restart on an existing DB
+	must(t, err)
+	defer s.Close()
+	if a, err := s.ActiveAlerts(); err != nil || len(a) != 1 || !a[k] {
+		t.Fatal("lost after reopen:", a, err)
+	}
+	must(t, s.SetAlert(k, false))
+	if a, err := s.ActiveAlerts(); err != nil || len(a) != 0 {
+		t.Fatal(a, err)
 	}
 }
