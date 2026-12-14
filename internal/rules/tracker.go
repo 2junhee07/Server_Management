@@ -3,9 +3,12 @@ package rules
 import "time"
 
 type Thresholds struct {
-	OfflineMin              int
-	DiskPct, CPUPct, MemPct float64
-	CPUOn, MemOn            bool
+	OfflineMin int     `json:"offline_min"`
+	DiskPct    float64 `json:"disk_pct"`
+	CPUPct     float64 `json:"cpu_pct"`
+	MemPct     float64 `json:"mem_pct"`
+	CPUOn      bool    `json:"cpu_on"`
+	MemOn      bool    `json:"mem_on"`
 }
 
 var DefaultThresholds = Thresholds{5, 85, 90, 90, false, false}

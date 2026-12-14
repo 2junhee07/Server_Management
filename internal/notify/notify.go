@@ -16,7 +16,11 @@ import (
 	"github.com/2junhee07/Server_Management/internal/rules"
 )
 
-type Config struct{ TelegramToken, TelegramChat, DiscordWebhook string }
+type Config struct {
+	TelegramToken  string `json:"telegram_token"`
+	TelegramChat   string `json:"telegram_chat"`
+	DiscordWebhook string `json:"discord_webhook"`
+}
 
 type Sender struct {
 	HTTP         *http.Client
