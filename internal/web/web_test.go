@@ -269,6 +269,7 @@ type serverOut struct {
 	Sys          json.RawMessage
 	Conds        []string
 	Minutes      []*minuteSlot
+	LastAt       *int64 `json:"last_at"`
 	CreatedAt    int64  `json:"created_at"`
 	AgentVersion string `json:"agent_version"`
 }
@@ -307,7 +308,8 @@ func TestServersMinutes(t *testing.T) {
 	}
 	s := list[0]
 	if s.ID != id || s.Name != "db-01" || s.Group != "prod" || s.Host != "10.0.0.5" || s.Port != 22 || s.User != "ubuntu" ||
-		s.Status != "offline" || string(s.Sample) != "null" || string(s.Sys) != "null" || s.Conds == nil {
+		s.Status != "offline" || string(s.Sample) != "null" || string(s.Sys) != "null" || s.Conds == nil ||
+		s.LastAt == nil || *s.LastAt != 0 || toLiveJSON(conn.Live{LastAt: t0}).LastAt != t0.UnixMilli() {
 		t.Fatalf("server %s", w.Body)
 	}
 	if len(s.Minutes) != 60 {

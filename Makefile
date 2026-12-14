@@ -16,7 +16,7 @@ hub: agents
 
 test:
 	go test ./...
-	if [ -n "$$(find internal/web/static/js -name '*.test.js' 2>/dev/null)" ]; then node --test internal/web/static/js/; fi
+	if [ -n "$$(find internal/web/static/js -maxdepth 1 -name '*.test.mjs' 2>/dev/null)" ]; then node --test internal/web/static/js/*.test.mjs; fi
 
 run: agents
 	go run ./cmd/hub -data ./.data -listen :8443

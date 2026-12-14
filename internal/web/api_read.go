@@ -27,6 +27,7 @@ type liveJSON struct {
 	TxBps   float64       `json:"tx_bps"`
 	DiskPct float64       `json:"disk_pct"`
 	Conds   []rules.Cond  `json:"conds"`
+	LastAt  int64         `json:"last_at"`
 }
 
 type minuteJSON struct {
@@ -78,7 +79,11 @@ var metricRanges = map[string]struct{ span, bucket int64 }{
 }
 
 func toLiveJSON(l conn.Live) liveJSON {
-	return liveJSON{l.ID, l.Status, l.Err, l.Sample, l.RxBps, l.TxBps, l.DiskPct, l.Conds}
+	var lastAt int64
+	if !l.LastAt.IsZero() {
+		lastAt = l.LastAt.UnixMilli()
+	}
+	return liveJSON{l.ID, l.Status, l.Err, l.Sample, l.RxBps, l.TxBps, l.DiskPct, l.Conds, lastAt}
 }
 
 func (h *handler) liveByID() map[int64]conn.Live {
