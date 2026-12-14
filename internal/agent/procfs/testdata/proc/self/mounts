@@ -1,0 +1,6 @@
+/dev/sda1 / ext4 rw,relatime,errors=remount-ro 0 0
+proc /proc proc rw,nosuid,nodev,noexec,relatime 0 0
+tmpfs /run tmpfs rw,nosuid,nodev,noexec,relatime,size=802456k,mode=755 0 0
+overlay /var/lib/docker/overlay2/x/merged overlay rw,relatime,lowerdir=/var/lib/docker/overlay2/l/A,upperdir=/var/lib/docker/overlay2/x/diff 0 0
+/dev/sda1 /srv/bind ext4 rw,relatime,errors=remount-ro 0 0
+tank/data /mnt/data zfs rw,xattr,noacl 0 0
