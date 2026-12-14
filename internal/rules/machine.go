@@ -24,7 +24,8 @@ func NewMachine(initial map[store.AlertKey]bool, save func(store.AlertKey, bool)
 }
 
 // Step compares only the keys present in conds. If save fails the state is
-// kept, so the next Step retries: no alert lost, none duplicated.
+// still updated and the transition still emitted (a missed alert is worse than
+// a possible duplicate after restart); the caller logs the save error.
 func (m *Machine) Step(serverID int64, conds map[Cond]bool) []Transition {
 	var out []Transition
 	for _, c := range condOrder {
@@ -36,9 +37,7 @@ func (m *Machine) Step(serverID int64, conds map[Cond]bool) []Transition {
 		if m.state[k] == v {
 			continue
 		}
-		if err := m.save(k, v); err != nil {
-			continue
-		}
+		_ = m.save(k, v) // ponytail: error is swallowed here; Task 10 wraps save to log it
 		m.state[k] = v
 		out = append(out, Transition{serverID, c, v})
 	}

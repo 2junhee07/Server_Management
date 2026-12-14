@@ -74,9 +74,12 @@ func (t *Tracker) Evaluate(now time.Time, th Thresholds) (Status, map[Cond]bool)
 		if t.Since.After(from) {
 			from = t.Since
 		}
-		return StatusOffline, map[Cond]bool{
-			CondOffline: now.Sub(from) >= time.Duration(th.OfflineMin)*time.Minute,
+		c := map[Cond]bool{}
+		// Empty map = hold: no key, so the Machine neither recovers nor re-enters.
+		if now.Sub(from) >= time.Duration(th.OfflineMin)*time.Minute {
+			c[CondOffline] = true
 		}
+		return StatusOffline, c
 	}
 	sustained := func(on bool, start time.Time) bool {
 		return on && !start.IsZero() && now.Sub(start) >= SustainFor

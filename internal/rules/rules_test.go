@@ -82,9 +82,11 @@ func TestCPUDataGapRestartsStreak(t *testing.T) {
 	end := t0.Add(4 * time.Minute)
 	feed(tr, t0, end, 95, on)
 	gap := end.Add(15 * time.Second)
-	tr.Observe(gap, 95, 0, 0, on)
-	if _, c := tr.Evaluate(gap.Add(time.Minute), on); c[CondCPU] {
-		t.Fatal("streak survived data gap")
+	eval := gap.Add(time.Minute)
+	feed(tr, gap, eval, 95, on)
+	st, c := tr.Evaluate(eval, on)
+	if st == StatusOffline || c[CondCPU] {
+		t.Fatalf("st=%s c=%v: streak survived data gap", st, c)
 	}
 }
 
@@ -123,8 +125,10 @@ func TestPoweredOff(t *testing.T) {
 func TestOfflineKeepsMetricConds(t *testing.T) {
 	tr := &Tracker{LastAt: t0.Add(-time.Minute)}
 	_, c := tr.Evaluate(t0, DefaultThresholds)
-	if len(c) != 1 {
-		t.Fatalf("c=%v", c)
+	for _, k := range []Cond{CondDisk, CondCPU, CondMem} {
+		if _, ok := c[k]; ok {
+			t.Fatalf("offline map has %s: %v", k, c)
+		}
 	}
 	m := NewMachine(map[store.AlertKey]bool{{ServerID: 1, Cond: "disk"}: true}, func(store.AlertKey, bool) error { return nil })
 	if got := m.Step(1, c); len(got) != 0 {
@@ -160,7 +164,7 @@ func TestMachineRestoresState(t *testing.T) {
 	}
 }
 
-func TestMachineSaveFailureRetries(t *testing.T) {
+func TestMachineSaveFailureStillAlerts(t *testing.T) {
 	fail := true
 	m := NewMachine(nil, func(store.AlertKey, bool) error {
 		if fail {
@@ -169,15 +173,32 @@ func TestMachineSaveFailureRetries(t *testing.T) {
 		return nil
 	})
 	c := map[Cond]bool{CondDisk: true}
-	if got := m.Step(1, c); len(got) != 0 {
+	if got := m.Step(1, c); len(got) != 1 || !got[0].Entered {
 		t.Fatalf("on failure: %v", got)
 	}
 	fail = false
-	if got := m.Step(1, c); len(got) != 1 || !got[0].Entered {
-		t.Fatalf("retry: %v", got)
-	}
 	if got := m.Step(1, c); len(got) != 0 {
 		t.Fatalf("dup: %v", got)
+	}
+}
+
+func TestRestartNoDuplicateOffline(t *testing.T) {
+	th := DefaultThresholds
+	m := NewMachine(map[store.AlertKey]bool{{ServerID: 1, Cond: "offline"}: true}, func(store.AlertKey, bool) error { return nil })
+	tr := &Tracker{Since: t0}
+	for i := 0; i <= 360; i++ {
+		now := t0.Add(time.Duration(i) * time.Second)
+		_, c := tr.Evaluate(now, th)
+		if got := m.Step(1, c); len(got) != 0 {
+			t.Fatalf("t+%ds: %v", i, got)
+		}
+	}
+	now := t0.Add(361 * time.Second)
+	tr.Observe(now, 0, 0, 0, th)
+	_, c := tr.Evaluate(now, th)
+	got := m.Step(1, c)
+	if len(got) != 1 || got[0].Cond != CondOffline || got[0].Entered {
+		t.Fatalf("got %v", got)
 	}
 }
 
@@ -195,6 +216,19 @@ func TestMinuteAgg(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 	if r.CPUAvg != 20 || r.CPUMax != 30 || r.DiskPct != 70 || r.MemPct != 50 || r.RxBps != 200 || r.TxBps != 20 {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestMinuteAggBackwardsSample(t *testing.T) {
+	var a MinuteAgg
+	base := time.Date(2026, 1, 1, 12, 5, 0, 0, time.UTC)
+	a.Add(1, base.Add(1*time.Second), 10, 0, 0, 0, 0)
+	if r := a.Add(1, base.Add(-30*time.Second), 30, 0, 0, 0, 0); r != nil {
+		t.Fatalf("backwards flushed: %+v", r)
+	}
+	r := a.Add(1, base.Add(61*time.Second), 0, 0, 0, 0, 0)
+	if r == nil || r.Minute != base.Unix()/60 || r.CPUAvg != 20 || r.CPUMax != 30 {
 		t.Fatalf("%+v", r)
 	}
 }
