@@ -44,3 +44,10 @@ func TestBinaryPresent(t *testing.T) {
 		t.Error("Binary(riscv): want error")
 	}
 }
+
+func TestVersionTrimmed(t *testing.T) {
+	fsys := fstest.MapFS{"bin/VERSION": {Data: []byte("v1\n")}}
+	if v := version(fsys); v != "v1" {
+		t.Errorf("version = %q", v)
+	}
+}

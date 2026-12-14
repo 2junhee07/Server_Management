@@ -4,6 +4,7 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
+	"strings"
 )
 
 //go:embed all:bin
@@ -28,7 +29,7 @@ func version(fsys fs.FS) string {
 	if err != nil {
 		return ""
 	}
-	return string(b)
+	return strings.TrimSpace(string(b))
 }
 
 func binary(fsys fs.FS, arch string) ([]byte, error) {
