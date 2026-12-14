@@ -3,7 +3,7 @@ MODULE  = github.com/2junhee07/Server_Management
 LDFLAGS = -s -w -X $(MODULE)/internal/version.Version=$(VERSION)
 HUB_ARCH ?= amd64
 
-.PHONY: agents hub test run deploy install-unit
+.PHONY: agents hub test run deploy install-unit check-host
 
 agents:
 	for a in amd64 arm64; do \
@@ -21,12 +21,13 @@ test:
 run: agents
 	go run ./cmd/hub -data ./.data -listen :8443
 
-deploy: hub
+check-host:
 	$(if $(HOST),,$(error HOST=<hub LXC 주소>를 지정하세요))
+
+deploy: check-host hub
 	scp dist/server-hub-linux-amd64 root@$(HOST):/usr/local/bin/server-hub.new
 	ssh root@$(HOST) 'mv /usr/local/bin/server-hub.new /usr/local/bin/server-hub && systemctl restart server-hub'
 
-install-unit:
-	$(if $(HOST),,$(error HOST=<hub LXC 주소>를 지정하세요))
+install-unit: check-host
 	scp deploy/server-hub.service root@$(HOST):/etc/systemd/system/server-hub.service
 	ssh root@$(HOST) 'systemctl daemon-reload && systemctl enable --now server-hub'

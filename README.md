@@ -64,10 +64,23 @@ make deploy HOST=<LXC IP>
 
 ## 리버스 프록시 뒤에서
 
-`-http`로 실행하면 TLS 없이 평문 HTTP로 받아요. 유닛의 `ExecStart`에 `-http`를 붙이고 `-listen`을 알맞게 바꾸세요.
+`-http`로 실행하면 TLS 없이 평문 HTTP로 받아요. 유닛 파일은 `make install-unit`이 덮어쓰므로 직접 고치지 말고 drop-in으로 바꾸세요.
+
+```bash
+systemctl edit server-hub
+```
+
+```ini
+[Service]
+ExecStart=
+ExecStart=/usr/local/bin/server-hub -data /var/lib/server-hub -listen 127.0.0.1:8080 -http
+```
+
+`systemctl restart server-hub` 후 프록시가 `127.0.0.1:8080`으로 넘기게 하세요. 프록시가 다른 LXC에 있으면 `-listen`을 그 LXC에서 닿는 주소로 바꾸세요.
 
 프록시 설정에서 지켜야 할 것:
 
+- 프록시는 HTTPS로 서비스해야 해요. 세션 쿠키가 항상 `Secure; SameSite=Strict`라서 평문 `http://`로 접속하면 로그인이 유지되지 않아요.
 - `Host` 헤더를 그대로 넘겨야 해요. 없으면 상태를 바꾸는 요청이 모두 403이에요.
 - 콘솔을 위해 WebSocket 업그레이드를 넘겨야 해요.
 - `/api/live`와 설치 진행 스트림은 버퍼링을 꺼야 해요.
@@ -76,6 +89,8 @@ make deploy HOST=<LXC IP>
 nginx 예시:
 
 ```nginx
+proxy_http_version 1.1;
+proxy_read_timeout 1h;
 proxy_set_header Host $host;
 proxy_set_header Upgrade $http_upgrade;
 proxy_set_header Connection "upgrade";
@@ -91,6 +106,10 @@ rm /usr/local/bin/server-hub-agent
 ```
 
 그리고 `/root/.ssh/authorized_keys`에서 ` server-hub`로 끝나는 줄을 지우세요.
+
+```bash
+sed -i '/ server-hub$/d' /root/.ssh/authorized_keys
+```
 
 ## 문제 해결
 
