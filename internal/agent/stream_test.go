@@ -103,3 +103,20 @@ func TestProcSourceCPUDelta(t *testing.T) {
 		t.Fatalf("CPUPct = %v, want 50", s2.CPUPct)
 	}
 }
+
+type noSysSource struct{ fakeSource }
+
+func (noSysSource) SysInfo() (proto.SysInfo, error) { return proto.SysInfo{}, errors.New("no cpuinfo") }
+
+func TestStreamContinuesWhenSysInfoFails(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 35*time.Millisecond)
+	defer cancel()
+	var buf syncBuf
+	if err := Stream(ctx, &buf, noSysSource{}, 10*time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(buf.b.String()), "\n")
+	if len(lines) < 2 || !strings.Contains(lines[0], `"type":"sysinfo"`) || !strings.Contains(lines[1], `"type":"sample"`) {
+		t.Fatalf("unexpected output: %q", lines)
+	}
+}

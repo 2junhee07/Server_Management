@@ -69,10 +69,8 @@ func (p *procSource) Sample() (proto.Sample, error) {
 // is done (returns nil) or a write fails (returns that error).
 func Stream(ctx context.Context, w io.Writer, src Source, every time.Duration) error {
 	enc := json.NewEncoder(w)
-	sys, err := src.SysInfo()
-	if err != nil {
-		return err
-	}
+	// Best-effort: a partial/zero SysInfo must not stop sample monitoring.
+	sys, _ := src.SysInfo()
 	if err := enc.Encode(proto.Line{Type: "sysinfo", Sys: &sys}); err != nil {
 		return err
 	}
