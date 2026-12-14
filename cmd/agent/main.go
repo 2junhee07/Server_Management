@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -28,13 +29,31 @@ func main() {
 			fmt.Fprintln(os.Stderr, "stream:", err)
 			os.Exit(1)
 		}
-	// Task 3: add "inventory" and "docker" here.
+	case "inventory":
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		if err := json.NewEncoder(os.Stdout).Encode(agent.Collect(ctx, "", agent.RunExec)); err != nil {
+			fmt.Fprintln(os.Stderr, "inventory:", err)
+			os.Exit(1)
+		}
+	case "docker":
+		if len(os.Args) != 4 {
+			usage()
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer cancel()
+		c, err := agent.DockerAction(ctx, agent.RunExec, os.Args[2], os.Args[3])
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "docker:", err)
+			os.Exit(1)
+		}
+		json.NewEncoder(os.Stdout).Encode(c)
 	default:
 		usage()
 	}
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: server-hub-agent version|stream")
+	fmt.Fprintln(os.Stderr, "usage: server-hub-agent version|stream|inventory|docker <start|stop|restart> <id>")
 	os.Exit(2)
 }

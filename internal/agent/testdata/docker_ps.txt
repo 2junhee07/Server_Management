@@ -1,0 +1,3 @@
+{"ID":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","Names":"pgbouncer","Image":"edoburu/pgbouncer:1.22","State":"running","Status":"Up 3 days","Ports":"0.0.0.0:6432->6432/tcp"}
+{"ID":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","Names":"pg-exporter","Image":"prometheuscommunity/postgres-exporter","State":"running","Status":"Up 3 days","Ports":"9187/tcp"}
+{"ID":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","Names":"pgadmin","Image":"dpage/pgadmin4","State":"exited","Status":"Exited (0) 2 days ago","Ports":""}

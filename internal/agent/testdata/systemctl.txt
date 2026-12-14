@@ -1,0 +1,3 @@
+cron.service    loaded active running Regular Background Program Processing Daemon
+docker.service  loaded active running Docker Application Container Engine
+ssh.service     loaded active running OpenBSD Secure Shell server
