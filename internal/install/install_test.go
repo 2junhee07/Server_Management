@@ -36,7 +36,7 @@ const (
 	litStream      = `/usr/local/bin/server-hub-agent stream`
 	litUpload      = `'t=$(mktemp /usr/local/bin/.server-hub-agent.XXXXXX) && cat > "$t" && [ "$(wc -c < "$t")" -eq 1234567 ] && chmod 755 "$t" && mv "$t" /usr/local/bin/server-hub-agent || { rm -f "$t"; exit 1; }'`
 	litAddKey      = `'IFS= read -r K && umask 077 && mkdir -p /root/.ssh && touch /root/.ssh/authorized_keys && chmod 700 /root/.ssh && chmod 600 /root/.ssh/authorized_keys && f=/root/.ssh/authorized_keys && (grep -qxF "$K" "$f" || { [ ! -s "$f" ] || [ -z "$(tail -c1 "$f")" ] || echo >> "$f"; printf '\''%s\n'\'' "$K" >> "$f"; })'`
-	litRemoveKey   = `'IFS= read -r K && f=/root/.ssh/authorized_keys && if [ -f "$f" ]; then t=$(mktemp) && { grep -vxF "$K" "$f" > "$t"; rc=$?; [ $rc -le 1 ] && cat "$t" > "$f"; rm -f "$t"; [ $rc -le 1 ]; }; fi'`
+	litRemoveKey   = `'IFS= read -r K && f=/root/.ssh/authorized_keys && if [ -f "$f" ]; then t=$(mktemp /root/.ssh/.authorized_keys.XXXXXX) && { grep -vxF "$K" "$f" > "$t"; rc=$?; if [ $rc -le 1 ]; then mv -f "$t" "$f"; else rm -f "$t"; false; fi; }; fi'`
 	litRemoveAgent = `'rm -f /usr/local/bin/server-hub-agent'`
 )
 
@@ -595,6 +595,11 @@ func TestScriptsRealShell(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	noTemp := func(when string) {
+		if m, _ := filepath.Glob(filepath.Join(sshDir, ".authorized_keys.*")); len(m) != 0 {
+			t.Fatalf("%s left temp files %v", when, m)
+		}
+	}
 	const hub, admin, other = "ssh-ed25519 AAAAhub server-hub", "ssh-ed25519 AAAAadmin admin@laptop", "ssh-rsa AAAAother x"
 
 	for range 2 {
@@ -621,6 +626,7 @@ func TestScriptsRealShell(t *testing.T) {
 	if got := read(); got != admin+"\n"+other+"\n" {
 		t.Fatalf("remove: %q", got)
 	}
+	noTemp("remove")
 
 	write(admin + "\n" + hub + "\n")
 	if err := sh(removeKeyScript, hub+"\n", "PATH="+fakeBinDir+":"+os.Getenv("PATH")); err == nil {
@@ -629,6 +635,7 @@ func TestScriptsRealShell(t *testing.T) {
 	if got := read(); got != admin+"\n"+hub+"\n" {
 		t.Fatalf("remove with failing grep changed the file: %q", got)
 	}
+	noTemp("remove with failing grep")
 
 	if err := os.Remove(keysFile); err != nil {
 		t.Fatal(err)

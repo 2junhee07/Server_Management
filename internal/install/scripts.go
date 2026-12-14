@@ -13,8 +13,9 @@ const (
 	// stdin first line = key. Adds a newline first if the file doesn't end in one, so the admin's last key stays intact.
 	addKeyScript = `IFS= read -r K && umask 077 && mkdir -p /root/.ssh && touch /root/.ssh/authorized_keys && chmod 700 /root/.ssh && chmod 600 /root/.ssh/authorized_keys && f=/root/.ssh/authorized_keys && (grep -qxF "$K" "$f" || { [ ! -s "$f" ] || [ -z "$(tail -c1 "$f")" ] || echo >> "$f"; printf '%s\n' "$K" >> "$f"; })`
 
-	// stdin first line = key. Copies back only if grep worked (exit 0/1); a missing file is success.
-	removeKeyScript = `IFS= read -r K && f=/root/.ssh/authorized_keys && if [ -f "$f" ]; then t=$(mktemp) && { grep -vxF "$K" "$f" > "$t"; rc=$?; [ $rc -le 1 ] && cat "$t" > "$f"; rm -f "$t"; [ $rc -le 1 ]; }; fi`
+	// stdin first line = key. Replaces the file by atomic rename (same-dir 0600 temp) only if grep
+	// worked (exit 0/1), so a full disk can't leave it truncated; a missing file is success.
+	removeKeyScript = `IFS= read -r K && f=/root/.ssh/authorized_keys && if [ -f "$f" ]; then t=$(mktemp /root/.ssh/.authorized_keys.XXXXXX) && { grep -vxF "$K" "$f" > "$t"; rc=$?; if [ $rc -le 1 ]; then mv -f "$t" "$f"; else rm -f "$t"; false; fi; }; fi`
 
 	removeAgentScript = `rm -f /usr/local/bin/server-hub-agent`
 )
