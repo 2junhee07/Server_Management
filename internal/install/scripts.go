@@ -6,13 +6,15 @@ const (
 
 	checkScript = `uname -m; command -v systemctl >/dev/null && echo systemd=yes || echo systemd=no; id -u`
 
-	uploadScript = `t=$(mktemp) && cat > "$t" && chmod 755 "$t" && mv "$t" /usr/local/bin/server-hub-agent`
+	// %d = binary size in bytes (ours, not user input). Same-dir temp file so mv is an atomic rename.
+	// ponytail: a cancel mid-upload can still race rollback (the remote mv may land after remove-agent); add a remote lock if that bites.
+	uploadScript = `t=$(mktemp /usr/local/bin/.server-hub-agent.XXXXXX) && cat > "$t" && [ "$(wc -c < "$t")" -eq %d ] && chmod 755 "$t" && mv "$t" /usr/local/bin/server-hub-agent || { rm -f "$t"; exit 1; }`
 
-	// stdin first line = key
-	addKeyScript = `IFS= read -r K && umask 077 && mkdir -p /root/.ssh && touch /root/.ssh/authorized_keys && chmod 700 /root/.ssh && chmod 600 /root/.ssh/authorized_keys && (grep -qxF "$K" /root/.ssh/authorized_keys || printf '%s\n' "$K" >> /root/.ssh/authorized_keys)`
+	// stdin first line = key. Adds a newline first if the file doesn't end in one, so the admin's last key stays intact.
+	addKeyScript = `IFS= read -r K && umask 077 && mkdir -p /root/.ssh && touch /root/.ssh/authorized_keys && chmod 700 /root/.ssh && chmod 600 /root/.ssh/authorized_keys && f=/root/.ssh/authorized_keys && (grep -qxF "$K" "$f" || { [ ! -s "$f" ] || [ -z "$(tail -c1 "$f")" ] || echo >> "$f"; printf '%s\n' "$K" >> "$f"; })`
 
-	// stdin first line = key
-	removeKeyScript = `IFS= read -r K && f=/root/.ssh/authorized_keys && [ -f "$f" ] && t=$(mktemp) && { grep -vxF "$K" "$f" > "$t"; cat "$t" > "$f"; rm -f "$t"; }`
+	// stdin first line = key. Copies back only if grep worked (exit 0/1); a missing file is success.
+	removeKeyScript = `IFS= read -r K && f=/root/.ssh/authorized_keys && if [ -f "$f" ]; then t=$(mktemp) && { grep -vxF "$K" "$f" > "$t"; rc=$?; [ $rc -le 1 ] && cat "$t" > "$f"; rm -f "$t"; [ $rc -le 1 ]; }; fi`
 
 	removeAgentScript = `rm -f /usr/local/bin/server-hub-agent`
 )

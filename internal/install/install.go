@@ -102,10 +102,10 @@ func (in *Installer) Install(ctx context.Context, req Request, emit func(Event))
 		if cerr != nil {
 			d = msgCancelled
 		}
-		emit(Event{Step: step, State: "fail", Detail: d})
-		if step >= 3 {
+		if step >= 3 { // before emit: a blocked emit can't skip it, a retry can't race it
 			in.rollback(ctx, p, step >= 4)
 		}
+		emit(Event{Step: step, State: "fail", Detail: d})
 		if cerr != nil {
 			return Result{}, fmt.Errorf("%s: %w", d, cerr)
 		}
@@ -145,8 +145,12 @@ func (in *Installer) Install(ctx context.Context, req Request, emit func(Event))
 	p = privRunner{c: uc, prefix: asRoot}
 	if f[2] != "0" {
 		// NOPASSWD first: `sudo -S` that never prompts would hand the password line to the script's stdin.
+		// Only a real non-zero exit means "sudo wants a password"; anything else is not a reason to send it.
 		p, who = privRunner{c: uc, prefix: sudoNopass}, "sudo 됨"
-		if p.run(ctx, "true", nil) != nil {
+		if err := p.run(ctx, "true", nil); err != nil {
+			if !errors.As(err, new(*sshx.RunError)) {
+				return fail("서버 확인 실패: " + hide(err.Error()))
+			}
 			sudoPW := req.Password
 			if len(req.PrivateKey) > 0 {
 				sudoPW = req.SudoPassword
@@ -162,7 +166,7 @@ func (in *Installer) Install(ctx context.Context, req Request, emit func(Event))
 	begin(3)
 	bin, err := in.Agent(arch)
 	if err == nil {
-		err = p.run(ctx, uploadScript, bin)
+		err = p.run(ctx, fmt.Sprintf(uploadScript, len(bin)), bin)
 	}
 	if err == nil {
 		out, err = uc.Run(ctx, agentPath+" version", nil)
@@ -193,6 +197,9 @@ func (in *Installer) Install(ctx context.Context, req Request, emit func(Event))
 	}
 	sys, err := firstReport(ctx, rc)
 	rc.Close()
+	if err == nil {
+		err = ctx.Err() // cancelled after the read: still fail and roll back
+	}
 	if err != nil {
 		return fail("첫 보고를 받지 못했어요: " + hide(err.Error()))
 	}
@@ -215,6 +222,10 @@ func (in *Installer) rollback(ctx context.Context, p privRunner, removeKey bool)
 // firstReport runs `server-hub-agent stream` as root and waits up to 10s for the first sample line.
 func firstReport(ctx context.Context, c *sshx.Client) (proto.SysInfo, error) {
 	var sys proto.SysInfo
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	stop := context.AfterFunc(ctx, func() { c.Close() }) // unblocks NewSession and reads on a hung server
+	defer stop()
 	s, err := c.NewSession()
 	if err != nil {
 		return sys, err
@@ -232,11 +243,8 @@ func firstReport(ctx context.Context, c *sshx.Client) (proto.SysInfo, error) {
 	if err := s.Start(agentPath + " stream"); err != nil {
 		return sys, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	stop := context.AfterFunc(ctx, func() { c.Close() }) // unblocks the read below
-	defer stop()
 	sc := bufio.NewScanner(stdout)
+	sc.Buffer(nil, 1<<20)
 	for sc.Scan() {
 		var l proto.Line
 		if json.Unmarshal(sc.Bytes(), &l) != nil {
@@ -251,6 +259,9 @@ func firstReport(ctx context.Context, c *sshx.Client) (proto.SysInfo, error) {
 	}
 	if ctx.Err() != nil {
 		return sys, ctx.Err()
+	}
+	if err := sc.Err(); err != nil {
+		return sys, err
 	}
 	return sys, errors.New("에이전트가 보고 없이 끝났어요")
 }
@@ -269,7 +280,7 @@ func (in *Installer) UploadAgent(ctx context.Context, root *sshx.Client) (string
 	if err != nil {
 		return "", err
 	}
-	if err := (privRunner{c: root, prefix: asRoot}).run(ctx, uploadScript, bin); err != nil {
+	if err := (privRunner{c: root, prefix: asRoot}).run(ctx, fmt.Sprintf(uploadScript, len(bin)), bin); err != nil {
 		return "", err
 	}
 	return arch, nil
