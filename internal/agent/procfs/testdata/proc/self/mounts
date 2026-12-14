@@ -4,3 +4,8 @@ tmpfs /run tmpfs rw,nosuid,nodev,noexec,relatime,size=802456k,mode=755 0 0
 overlay /var/lib/docker/overlay2/x/merged overlay rw,relatime,lowerdir=/var/lib/docker/overlay2/l/A,upperdir=/var/lib/docker/overlay2/x/diff 0 0
 /dev/sda1 /srv/bind ext4 rw,relatime,errors=remount-ro 0 0
 tank/data /mnt/data zfs rw,xattr,noacl 0 0
+nas:/export/backup /mnt/pve/nas nfs4 rw,relatime,vers=4.2,hard 0 0
+//nas/share /mnt/pve/smb cifs rw,relatime,vers=3.1.1 0 0
+user@host:/srv /mnt/sshfs fuse.sshfs rw,nosuid,nodev,relatime 0 0
+/dev/fuse /etc/pve fuse rw,nosuid,nodev,relatime 0 0
+lxcfs /proc/cpuinfo fuse.lxcfs rw,nosuid,nodev,relatime 0 0

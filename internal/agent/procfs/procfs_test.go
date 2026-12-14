@@ -2,6 +2,7 @@ package procfs
 
 import (
 	"reflect"
+	"syscall"
 	"testing"
 )
 
@@ -45,6 +46,13 @@ func TestReadMountsFilters(t *testing.T) {
 	}
 	if want := []string{"/", "/mnt/data"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+func TestUsageCountsReservedAsUsed(t *testing.T) {
+	used, total := usage(syscall.Statfs_t{Bsize: 4096, Blocks: 100, Bfree: 10, Bavail: 5})
+	if used != 90*4096 || total != 95*4096 {
+		t.Fatalf("used=%d total=%d", used, total)
 	}
 }
 

@@ -171,7 +171,7 @@ func ReadUptime(root string) (uint64, error) {
 var skipFS = map[string]bool{}
 
 func init() {
-	for _, n := range strings.Fields("proc sysfs tmpfs devtmpfs devpts cgroup cgroup2 overlay squashfs nsfs tracefs debugfs securityfs pstore bpf autofs mqueue hugetlbfs fusectl configfs ramfs efivarfs binfmt_misc rpc_pipefs fuse.lxcfs") {
+	for _, n := range strings.Fields("proc sysfs tmpfs devtmpfs devpts cgroup cgroup2 overlay squashfs nsfs tracefs debugfs securityfs pstore bpf autofs mqueue hugetlbfs fusectl configfs ramfs efivarfs binfmt_misc rpc_pipefs nfs nfs4 cifs smb3 smbfs ceph glusterfs 9p afs fuse") {
 		skipFS[n] = true
 	}
 }
@@ -187,7 +187,7 @@ func ReadMounts(root string) ([]Mount, error) {
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
 		p := strings.Fields(sc.Text())
-		if len(p) < 3 || skipFS[p[2]] || seen[p[0]] {
+		if len(p) < 3 || skipFS[p[2]] || strings.HasPrefix(p[2], "fuse.") || seen[p[0]] {
 			continue
 		}
 		seen[p[0]] = true
@@ -205,8 +205,14 @@ func DiskUsage(path string) (used, total uint64, err error) {
 	if err = syscall.Statfs(path, &st); err != nil {
 		return 0, 0, err
 	}
+	used, total = usage(st)
+	return used, total, nil
+}
+
+func usage(st syscall.Statfs_t) (used, total uint64) {
 	bs := uint64(st.Bsize)
-	return (uint64(st.Blocks) - uint64(st.Bfree)) * bs, uint64(st.Blocks) * bs, nil
+	used = (uint64(st.Blocks) - uint64(st.Bfree)) * bs
+	return used, used + uint64(st.Bavail)*bs
 }
 
 func ReadSysInfo(root string) (proto.SysInfo, error) {

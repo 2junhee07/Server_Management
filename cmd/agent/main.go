@@ -20,12 +20,11 @@ func main() {
 	case "version":
 		fmt.Println(version.Version)
 	case "stream":
-		ctx, cancel := context.WithCancel(context.Background())
 		go func() {
 			io.Copy(io.Discard, os.Stdin)
-			cancel()
+			os.Exit(0)
 		}()
-		if err := agent.Stream(ctx, os.Stdout, agent.NewProcSource(""), 2*time.Second); err != nil {
+		if err := agent.Stream(context.Background(), os.Stdout, agent.NewProcSource(""), 2*time.Second); err != nil {
 			fmt.Fprintln(os.Stderr, "stream:", err)
 			os.Exit(1)
 		}
