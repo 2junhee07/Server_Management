@@ -227,17 +227,33 @@ func TestRestartNoDuplicateOffline(t *testing.T) {
 func TestMinuteAgg(t *testing.T) {
 	var a MinuteAgg
 	base := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
-	if r := a.Add(1, base.Add(1*time.Second), 10, 40, 50, 100, 10); r != nil {
+	if r := a.Add(1, base.Add(1*time.Second), 10, 40, 50, 100, 10, nil); r != nil {
 		t.Fatal(r)
 	}
-	if r := a.Add(1, base.Add(31*time.Second), 30, 60, 70, 300, 30); r != nil {
+	if r := a.Add(1, base.Add(31*time.Second), 30, 60, 70, 300, 30, nil); r != nil {
 		t.Fatal(r)
 	}
-	r := a.Add(1, base.Add(61*time.Second), 5, 5, 5, 5, 5)
+	r := a.Add(1, base.Add(61*time.Second), 5, 5, 5, 5, 5, nil)
 	if r == nil || r.Minute != base.Unix()/60 || r.ServerID != 1 {
 		t.Fatalf("%+v", r)
 	}
 	if r.CPUAvg != 20 || r.CPUMax != 30 || r.DiskPct != 70 || r.MemPct != 50 || r.RxBps != 200 || r.TxBps != 20 {
+		t.Fatalf("%+v", r)
+	}
+	if r.PowerAvg != nil || r.PowerMax != nil {
+		t.Fatalf("no power samples, got avg=%v max=%v", r.PowerAvg, r.PowerMax)
+	}
+}
+
+func TestMinuteAggPower(t *testing.T) {
+	var a MinuteAgg
+	base := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	w := func(v float64) *float64 { return &v }
+	a.Add(1, base.Add(1*time.Second), 0, 0, 0, 0, 0, w(100))
+	a.Add(1, base.Add(3*time.Second), 0, 0, 0, 0, 0, nil)
+	a.Add(1, base.Add(5*time.Second), 0, 0, 0, 0, 0, w(140))
+	r := a.Add(1, base.Add(61*time.Second), 0, 0, 0, 0, 0, w(1))
+	if r == nil || r.PowerAvg == nil || *r.PowerAvg != 120 || *r.PowerMax != 140 {
 		t.Fatalf("%+v", r)
 	}
 }
@@ -245,11 +261,11 @@ func TestMinuteAgg(t *testing.T) {
 func TestMinuteAggBackwardsSample(t *testing.T) {
 	var a MinuteAgg
 	base := time.Date(2026, 1, 1, 12, 5, 0, 0, time.UTC)
-	a.Add(1, base.Add(1*time.Second), 10, 0, 0, 0, 0)
-	if r := a.Add(1, base.Add(-30*time.Second), 30, 0, 0, 0, 0); r != nil {
+	a.Add(1, base.Add(1*time.Second), 10, 0, 0, 0, 0, nil)
+	if r := a.Add(1, base.Add(-30*time.Second), 30, 0, 0, 0, 0, nil); r != nil {
 		t.Fatalf("backwards flushed: %+v", r)
 	}
-	r := a.Add(1, base.Add(61*time.Second), 0, 0, 0, 0, 0)
+	r := a.Add(1, base.Add(61*time.Second), 0, 0, 0, 0, 0, nil)
 	if r == nil || r.Minute != base.Unix()/60 || r.CPUAvg != 20 || r.CPUMax != 30 {
 		t.Fatalf("%+v", r)
 	}

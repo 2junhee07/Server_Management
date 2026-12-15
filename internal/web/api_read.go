@@ -37,13 +37,14 @@ type minuteJSON struct {
 
 type serverJSON struct {
 	liveJSON
-	Name    string         `json:"name"`
-	Group   string         `json:"group"`
-	Host    string         `json:"host"`
-	Port    int            `json:"port"`
-	User    string         `json:"user"`
-	Sys     *proto.SysInfo `json:"sys"`
-	Minutes []*minuteJSON  `json:"minutes"`
+	Name     string         `json:"name"`
+	Group    string         `json:"group"`
+	Host     string         `json:"host"`
+	Port     int            `json:"port"`
+	User     string         `json:"user"`
+	Sys      *proto.SysInfo `json:"sys"`
+	Minutes  []*minuteJSON  `json:"minutes"`
+	PowerMax *float64       `json:"power_max"`
 }
 
 type serverDetailJSON struct {
@@ -53,13 +54,15 @@ type serverDetailJSON struct {
 }
 
 type pointJSON struct {
-	T      int64   `json:"t"`
-	CPU    float64 `json:"cpu"`
-	CPUMax float64 `json:"cpu_max"`
-	Mem    float64 `json:"mem"`
-	Disk   float64 `json:"disk"`
-	Rx     float64 `json:"rx"`
-	Tx     float64 `json:"tx"`
+	T      int64    `json:"t"`
+	CPU    float64  `json:"cpu"`
+	CPUMax float64  `json:"cpu_max"`
+	Mem    float64  `json:"mem"`
+	Disk   float64  `json:"disk"`
+	Rx     float64  `json:"rx"`
+	Tx     float64  `json:"tx"`
+	Power  *float64 `json:"power"`
+	PwrMax *float64 `json:"power_max"`
 }
 
 type eventJSON struct {
@@ -107,7 +110,11 @@ func (h *handler) view(s store.Server, live map[int64]conn.Live, th rules.Thresh
 		}
 	}
 	minutes, err := h.minutes(s.ID, th, nowMin)
-	return serverJSON{toLiveJSON(l), s.Name, s.Group, s.Host, s.Port, s.User, sys, minutes}, err
+	if err != nil {
+		return serverJSON{}, err
+	}
+	peak, err := h.d.Store.PowerMaxSince(s.ID, nowMin-1440)
+	return serverJSON{toLiveJSON(l), s.Name, s.Group, s.Host, s.Port, s.User, sys, minutes, peak}, err
 }
 
 func (h *handler) minutes(id int64, th rules.Thresholds, nowMin int64) ([]*minuteJSON, error) {
@@ -194,7 +201,7 @@ func (h *handler) metrics(w http.ResponseWriter, r *http.Request) {
 	}
 	points := make([]pointJSON, len(rows))
 	for i, p := range rows {
-		points[i] = pointJSON{p.Minute * 60000, p.CPUAvg, p.CPUMax, p.MemPct, p.DiskPct, p.RxBps, p.TxBps}
+		points[i] = pointJSON{p.Minute * 60000, p.CPUAvg, p.CPUMax, p.MemPct, p.DiskPct, p.RxBps, p.TxBps, p.PowerAvg, p.PowerMax}
 	}
 	writeJSON(w, http.StatusOK, map[string][]pointJSON{"points": points})
 }

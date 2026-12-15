@@ -376,7 +376,7 @@ func (m *Manager) observe(e *entry, s *proto.Sample, gen int, now time.Time) {
 	}
 	id := e.srv.ID
 	e.tracker.Observe(now, s.CPUPct, mem, disk, m.th)
-	if row := m.agg.Add(id, now, s.CPUPct, mem, disk, rx, tx); row != nil {
+	if row := m.agg.Add(id, now, s.CPUPct, mem, disk, rx, tx, s.PowerW); row != nil {
 		if err := m.d.Store.InsertMinute(*row); err != nil {
 			log.Printf("conn: server %d: save minute row: %v", id, err)
 		}

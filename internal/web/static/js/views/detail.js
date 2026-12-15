@@ -1,6 +1,6 @@
 import { api, live } from '../api.js'
 import { html } from '../dom.js'
-import { segments, mbps, bytes, uptime, statusText, isUp, gauges, day, chartPaths, niceMax, alertText, withNote } from '../fmt.js'
+import { segments, mbps, bytes, uptime, statusText, isUp, gauges, day, chartPaths, niceMax, alertText, withNote, watts, power } from '../fmt.js'
 import { openPower } from './power.js'
 
 const minute = 60000
@@ -57,10 +57,12 @@ const tileHtml = withSegs => html`<div class="pnl tile">
 
 function paintTiles(el, s, th) {
   const up = isUp(s)
+  const p = power(s)
   const rows = [
     ...gauges(s, th).map(g => ({ ...g, label: g.mount ? g.label + ' ' + g.mount : g.label })),
     { label: '네트워크', sub: 'Mbps', num: up ? '↓' + mbps(s.rx_bps) + ' ↑' + mbps(s.tx_bps) : '--' },
     { label: '부하 평균', sub: '1분 기준', num: up ? s.sample.load[0].toFixed(2) : '--' },
+    { label: p.src ? '전력 ' + p.src : '전력', sub: p.max != null ? '하루 최대 ' + watts(p.max) : up ? '측정 안 됨' : '', num: watts(p.now) },
   ]
   el.querySelectorAll('.tile').forEach((tile, i) => {
     const r = rows[i]
@@ -97,6 +99,12 @@ function chartsHtml(points, range, s, th) {
     { title: '디스크 %', note: th ? '점선: 알림 기준 ' + th.disk_pct + '%' : '', amber: true, runs: chartPaths(points, p => p.disk, opts), limit: th && th.disk_pct },
     { title: '네트워크 받기 Mbps', note: '최대 ' + rxMax + ' Mbps', runs: chartPaths(points, p => p.rx / 1e6, { ...opts, max: rxMax }) },
   ]
+  const pw = points.filter(p => p.power != null)
+  if (pw.length || power(s).max != null) {
+    const peak = Math.max(0, ...pw.map(p => p.power_max ?? p.power))
+    const pwMax = niceMax(peak)
+    charts.push({ title: '전력 W', note: pw.length ? '최대 ' + watts(peak) : '', runs: chartPaths(pw, p => p.power, { ...opts, max: pwMax }) })
+  }
   return charts.map(c => chartHtml(c, range, c.limit))
 }
 
@@ -124,7 +132,7 @@ export async function render(el, { id }) {
   const [s, th] = loaded
   el.innerHTML = html`<div class="page detail">
   ${headHtml(s, 'overview')}
-  <div class="tiles">${[true, true, true, false, false].map(tileHtml)}</div>
+  <div class="tiles">${[true, true, true, false, false, false].map(tileHtml)}</div>
   <div class="charts-head">
     <h2>사용량 그래프</h2>
     <span class="grow"></span>

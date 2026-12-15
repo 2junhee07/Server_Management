@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { segments, shade, minuteShade, mbps, bytes, uptime, statusText, statusGroup, usage, gauges, clock, eventTime, day, auditTime, chartPaths, niceMax, eventLine, addrText, alertText, withNote } from './fmt.js'
+import { segments, shade, minuteShade, mbps, bytes, uptime, statusText, statusGroup, usage, gauges, clock, eventTime, day, auditTime, chartPaths, niceMax, eventLine, addrText, alertText, withNote, watts, power, powerSum, folders } from './fmt.js'
 
 test('segments', () => {
   assert.deepEqual(segments(87).slice(16), ['on', 'hot-on', 'hot-off', 'hot-off'])
@@ -143,4 +143,34 @@ test('withNote', () => {
 test('auditTime', () => {
   assert.equal(auditTime(new Date(2026, 11, 14, 9, 5).getTime()), '2026-12-14 09:05')
   assert.equal(auditTime(new Date(2027, 0, 3, 23, 59, 59).getTime()), '2027-01-03 23:59')
+})
+
+test('watts', () => {
+  assert.equal(watts(null), '--')
+  assert.equal(watts(45.4), '45 W')
+  assert.equal(watts(1250), '1.25 kW')
+})
+
+test('power', () => {
+  const up = { status: 'ok', sample: { power_w: 120, power_src: 'cpu+gpu' }, power_max: 300 }
+  assert.deepEqual(power(up), { now: 120, max: 300, src: 'CPU+GPU' })
+  assert.deepEqual(power({ ...up, power_max: 80 }), { now: 120, max: 120, src: 'CPU+GPU' })
+  assert.deepEqual(power({ status: 'ok', sample: {}, power_max: null }), { now: null, max: null, src: '' })
+  assert.deepEqual(power({ status: 'offline', sample: { power_w: 50 }, power_max: 90 }), { now: null, max: 90, src: '' })
+})
+
+test('powerSum', () => {
+  const list = [
+    { status: 'ok', sample: { power_w: 100 } },
+    { status: 'ok', sample: {} },
+    { status: 'warn', sample: { power_w: 50.5 } },
+    { status: 'off', sample: { power_w: 70 } },
+  ]
+  assert.deepEqual(powerSum(list), { w: 150.5, n: 2 })
+  assert.deepEqual(powerSum([]), { w: 0, n: 0 })
+})
+
+test('folders', () => {
+  const list = [{ id: 2, group: '' }, { id: 1, group: 'gpu' }, { id: 3, group: 'gpu' }, { id: 4, group: 'pve' }]
+  assert.deepEqual(folders(list).map(f => [f.name, f.servers.map(s => s.id)]), [['gpu', [1, 3]], ['pve', [4]], ['', [2]]])
 })

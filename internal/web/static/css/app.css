@@ -143,6 +143,20 @@ button,input,select,textarea{font:inherit;color:inherit}
 .net-num{font-size:20px}
 .net-unit{font-size:11px;color:var(--dim-2)}
 .net-time{font-size:12px;color:var(--dim)}
+.pwr{display:flex;align-items:baseline;gap:14px}
+.folders{display:flex;flex-direction:column;gap:20px}
+.folder-head{display:flex;align-items:baseline;gap:10px;width:100%;padding:0 28px 10px;border:0;background:none;color:var(--fg);font:inherit;text-align:left;cursor:pointer}
+.folder-arrow{width:12px;color:var(--dim)}
+.folder-arrow::before{content:'▾'}
+.folder.closed .folder-arrow::before{content:'▸'}
+.folder-name{font-size:20px;line-height:1.1}
+.folder-count{font-size:12px;color:var(--dim)}
+.folder-power{font-size:13px;color:var(--label)}
+.folder-head:hover .folder-name{color:var(--label)}
+.dash-power{display:flex;align-items:baseline;gap:8px}
+.dash-power-label{font-size:12px;color:var(--dim)}
+.dash-power-num{font-size:22px}
+.dash-power-sub{font-size:12px;color:var(--dim-2)}
 .dots{display:flex;gap:2px}
 .dots-axis{display:flex;justify-content:space-between;margin-top:4px;font-size:10px;color:var(--faint)}
 .empty{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:14px;padding:18px}
@@ -178,7 +192,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
 .tile{padding:14px 16px}
 .tile-top{display:flex;justify-content:space-between;gap:8px;font-size:12px}
-.tile-label{font-weight:700}
+.tile-label{font-weight:700;white-space:nowrap}
 .tile-sub{color:var(--dim-2)}
 .tile-num{margin:6px 0 8px;font-size:40px;line-height:1.1}
 .tile.warn{border-color:var(--amber-line)}

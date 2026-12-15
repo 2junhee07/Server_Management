@@ -25,6 +25,8 @@ type Sample struct {
 	NetTx    uint64     `json:"net_tx"`
 	Load     [3]float64 `json:"load"`
 	UptimeS  uint64     `json:"uptime_s"`
+	PowerW   *float64   `json:"power_w,omitempty"`
+	PowerSrc string     `json:"power_src,omitempty"`
 }
 
 type Line struct {

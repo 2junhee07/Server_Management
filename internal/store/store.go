@@ -62,6 +62,10 @@ CREATE TABLE alert_state (
 	PRIMARY KEY (server_id, cond)
 );`
 
+const schemaV2 = `
+ALTER TABLE metrics_1m ADD COLUMN power_avg REAL;
+ALTER TABLE metrics_1m ADD COLUMN power_max REAL;`
+
 func Open(path string) (*Store, error) {
 	q := url.Values{"_pragma": {"busy_timeout(5000)", "journal_mode(WAL)", "foreign_keys(1)"}}
 	db, err := sql.Open("sqlite", "file:"+pathEscaper.Replace(path)+"?"+strings.ReplaceAll(q.Encode(), "+", "%20"))
@@ -93,6 +97,14 @@ func (s *Store) migrate() error {
 			return err
 		}
 		if _, err := tx.Exec("PRAGMA user_version = 1"); err != nil {
+			return err
+		}
+	}
+	if v < 2 {
+		if _, err := tx.Exec(schemaV2); err != nil {
+			return err
+		}
+		if _, err := tx.Exec("PRAGMA user_version = 2"); err != nil {
 			return err
 		}
 	}

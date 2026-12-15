@@ -19,11 +19,19 @@ type procSource struct {
 	root    string
 	prevCPU procfs.CPUTimes
 	hasPrev bool
+	virt    string
+	pw      power
 }
 
-func NewProcSource(root string) Source { return &procSource{root: root} }
+func NewProcSource(root string) Source {
+	return &procSource{root: root, pw: power{root: root, exec: RunExec}}
+}
 
-func (p *procSource) SysInfo() (proto.SysInfo, error) { return procfs.ReadSysInfo(p.root) }
+func (p *procSource) SysInfo() (proto.SysInfo, error) {
+	info, err := procfs.ReadSysInfo(p.root)
+	p.virt = info.Virt
+	return info, err
+}
 
 func (p *procSource) Sample() (proto.Sample, error) {
 	s := proto.Sample{TS: time.Now().Unix(), Disks: []proto.Disk{}}
@@ -59,6 +67,7 @@ func (p *procSource) Sample() (proto.Sample, error) {
 		}
 		s.Disks = append(s.Disks, proto.Disk{Mount: m.Path, Used: used, Total: total})
 	}
+	s.PowerW, s.PowerSrc = p.pw.read(p.virt, time.Now())
 	return s, nil
 }
 

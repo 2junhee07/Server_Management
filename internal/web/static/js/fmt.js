@@ -173,3 +173,41 @@ export function withNote(main, notes) {
   const note = notes.filter(Boolean).join(', ')
   return [main, note && '(' + note + ')'].filter(Boolean).join(' ') || '-'
 }
+
+export function watts(w) {
+  if (w == null) return '--'
+  return w >= 1000 ? (w / 1000).toFixed(2) + ' kW' : Math.round(w) + ' W'
+}
+
+const powerSrcText = { system: '장비 전체', cpu: 'CPU', gpu: 'GPU', 'cpu+gpu': 'CPU+GPU' }
+
+export function power(s) {
+  const smp = isUp(s) ? s.sample : null
+  const now = smp && smp.power_w != null ? smp.power_w : null
+  const max = s.power_max != null || now != null ? Math.max(s.power_max ?? 0, now ?? 0) : null
+  return { now, max, src: smp && powerSrcText[smp.power_src] || '' }
+}
+
+export function powerSum(list) {
+  let w = 0
+  let n = 0
+  for (const s of list) {
+    const p = power(s).now
+    if (p != null) {
+      w += p
+      n++
+    }
+  }
+  return { w, n }
+}
+
+export function folders(list) {
+  const byName = new Map()
+  for (const s of list) {
+    const name = s.group || ''
+    if (!byName.has(name)) byName.set(name, [])
+    byName.get(name).push(s)
+  }
+  const out = [...byName].map(([name, servers]) => ({ name, servers }))
+  return [...out.filter(f => f.name), ...out.filter(f => !f.name)]
+}
