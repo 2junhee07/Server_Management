@@ -145,6 +145,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .net-time{font-size:12px;color:var(--dim)}
 .pwr{display:flex;align-items:baseline;gap:14px}
 .folders{display:flex;flex-direction:column;gap:20px}
+.dash-tabs{margin:0 28px 18px}
 .folder-head{display:flex;align-items:baseline;gap:10px;width:100%;padding:0 28px 10px;border:0;background:none;color:var(--fg);font:inherit;text-align:left;cursor:pointer}
 .folder-arrow{width:12px;color:var(--dim)}
 .folder-arrow::before{content:'▾'}
@@ -162,15 +163,6 @@ button,input,select,textarea{font:inherit;color:inherit}
 .empty{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:14px;padding:18px}
 .empty p{flex:1;margin:0;color:var(--dim)}
 
-.events{margin:12px 28px 28px;padding:14px 6px 6px}
-.events h2{margin:0;padding:0 12px 6px;font-size:14px;font-weight:700}
-.events-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:0 12px 6px}
-.events .events-head h2{padding:0}
-.events-all{font-size:12px;color:var(--dim)}
-.ev-t{min-width:560px}
-.ev-t th:nth-child(1){width:12%}
-.ev-t th:nth-child(2){width:16%}
-.ev-t th:nth-child(3){width:54%}
 .t-time{font-size:16px;color:var(--dim)}
 
 .detail{display:flex;flex-direction:column;gap:16px}
@@ -230,6 +222,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .sec-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;padding:0 12px 8px}
 .sec-note{font-size:12px;font-weight:400;color:var(--dim-2)}
 .sec-er{margin:0;padding:0 12px 8px;font-size:13px}
+.sec-wait{margin:0;padding:4px 12px 10px;font-size:13px;color:var(--dim)}
 .ask{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 6px 10px;padding:12px 14px;border-radius:10px;border:1px solid var(--amber-line);background:#0E0F11}
 .ask.stop{border-color:var(--red-line)}
 .ask-text{flex:1;min-width:240px;font-size:13px;line-height:1.5}

@@ -1,13 +1,16 @@
 package agent
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"text/template"
 	"time"
 )
 
@@ -128,7 +131,7 @@ func TestDockerActionArgs(t *testing.T) {
 	if err != nil || c.Name != "pgbouncer" {
 		t.Fatalf("err=%v c=%+v", err, c)
 	}
-	want := [][]string{{"docker", "stop", id}, {"docker", "ps", "-a", "--no-trunc", "--filter", "id=" + id, "--format", "{{json .}}"}}
+	want := [][]string{{"docker", "stop", id}, {"docker", "ps", "-a", "--no-trunc", "--filter", "id=" + id, "--format", psArgs}}
 	if !reflect.DeepEqual(calls, want) {
 		t.Errorf("%v", calls)
 	}
@@ -141,5 +144,24 @@ func TestDockerActionArgs(t *testing.T) {
 	}
 	if len(calls) != 0 {
 		t.Errorf("exec called: %v", calls)
+	}
+}
+
+func TestPSArgsSkipsSize(t *testing.T) {
+	if strings.Contains(psArgs, "Size") || strings.Contains(psArgs, "{{json .}}") {
+		t.Fatalf("psArgs makes docker compute container sizes: %s", psArgs)
+	}
+	tpl := template.Must(template.New("").Funcs(template.FuncMap{"json": func(v any) (string, error) {
+		b, err := json.Marshal(v)
+		return string(b), err
+	}}).Parse(psArgs))
+	var buf bytes.Buffer
+	row := struct{ ID, Names, Image, State, Status, Ports string }{"0123456789ab", `we"ird`, "nginx:1.27", "running", "Up 2 days", "0.0.0.0:80->80/tcp"}
+	if err := tpl.Execute(&buf, row); err != nil {
+		t.Fatal(err)
+	}
+	cs, err := ParseDockerPS(buf.Bytes())
+	if err != nil || len(cs) != 1 || cs[0].Name != `we"ird` || cs[0].Ports != row.Ports || cs[0].ID != row.ID {
+		t.Fatalf("cs=%+v err=%v", cs, err)
 	}
 }

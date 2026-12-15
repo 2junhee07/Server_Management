@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/2junhee07/Server_Management/internal/agent/procfs"
@@ -176,36 +177,42 @@ func failText(tool string, err error) string {
 	return strings.TrimSpace(strings.SplitN(strings.TrimSpace(err.Error()), "\n", 2)[0])
 }
 
-const psArgs = "{{json .}}"
+const psArgs = `{"ID":{{json .ID}},"Names":{{json .Names}},"Image":{{json .Image}},"State":{{json .State}},"Status":{{json .Status}},"Ports":{{json .Ports}}}`
 
 func Collect(ctx context.Context, root string, ex Exec) proto.Inventory {
 	inv := proto.Inventory{Containers: []proto.Container{}, Services: []string{}, Ports: []proto.Port{}, Procs: []proto.Proc{}}
-
-	if out, err := ex(ctx, "docker", "ps", "-a", "--no-trunc", "--format", psArgs); err != nil {
-		inv.ContainersErr = failText("docker", err)
-	} else if cs, err := ParseDockerPS(out); err != nil {
-		inv.ContainersErr = failText("docker", err)
-	} else {
-		inv.Containers = cs
-	}
-
-	if out, err := ex(ctx, "systemctl", "list-units", "--type=service", "--state=running", "--no-legend", "--plain"); err != nil {
-		inv.ServicesErr = failText("systemctl", err)
-	} else {
-		inv.Services = ParseServices(out)
-	}
-
-	if out, err := ex(ctx, "ss", "-tulnpH"); err != nil {
-		inv.PortsErr = failText("ss", err)
-	} else {
-		inv.Ports = ParseSS(out)
-	}
-
-	if ps, err := TopProcs(root, time.Second, time.Sleep); err != nil {
-		inv.ProcsErr = failText("proc", err)
-	} else {
-		inv.Procs = ps
-	}
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		if out, err := ex(ctx, "docker", "ps", "-a", "--no-trunc", "--format", psArgs); err != nil {
+			inv.ContainersErr = failText("docker", err)
+		} else if cs, err := ParseDockerPS(out); err != nil {
+			inv.ContainersErr = failText("docker", err)
+		} else {
+			inv.Containers = cs
+		}
+	})
+	wg.Go(func() {
+		if out, err := ex(ctx, "systemctl", "list-units", "--type=service", "--state=running", "--no-legend", "--plain"); err != nil {
+			inv.ServicesErr = failText("systemctl", err)
+		} else {
+			inv.Services = ParseServices(out)
+		}
+	})
+	wg.Go(func() {
+		if out, err := ex(ctx, "ss", "-tulnpH"); err != nil {
+			inv.PortsErr = failText("ss", err)
+		} else {
+			inv.Ports = ParseSS(out)
+		}
+	})
+	wg.Go(func() {
+		if ps, err := TopProcs(root, time.Second, time.Sleep); err != nil {
+			inv.ProcsErr = failText("proc", err)
+		} else {
+			inv.Procs = ps
+		}
+	})
+	wg.Wait()
 	return inv
 }
 

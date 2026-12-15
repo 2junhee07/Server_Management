@@ -1,6 +1,6 @@
 import { api, live } from '../api.js'
 import { html } from '../dom.js'
-import { segments, minuteShade, mbps, uptime, statusText, statusGroup, isUp, gauges, clock, eventTime, eventLine, watts, power, powerSum, folders } from '../fmt.js'
+import { segments, minuteShade, mbps, uptime, statusText, statusGroup, isUp, gauges, clock, eventTime, watts, power, powerSum, folders } from '../fmt.js'
 
 const groups = [
   ['ok', '정상'],
@@ -103,13 +103,6 @@ function paintDots(el, s) {
 
 const failText = err => err.error ?? '불러오지 못했어요.'
 
-const eventsHtml = events => events.length
-  ? events.map(ev => {
-    const line = eventLine(ev)
-    return html`<tr><td class="dh t-time">${eventTime(ev.at)}</td><td>${ev.server_name}</td><td class="${line.tone && 'tone-' + line.tone}">${line.text}</td><td class="dim">${ev.actor}</td></tr>`
-  })
-  : html`<tr><td colspan="4" class="dim">아직 기록이 없어요.</td></tr>`
-
 export function render(el) {
   el.innerHTML = html`<div class="dash">
   <header class="dash-head">
@@ -124,19 +117,12 @@ export function render(el) {
     <a class="ob" href="#/settings">설정</a>
     <a class="ob primary" href="#/add">+ 서버 추가</a>
   </header>
+  <nav class="tabs dash-tabs" aria-label="화면"><a href="#/" aria-current="page">서버</a><a href="#/audit">기록</a></nav>
   <div class="folders"></div>
-  <section class="pnl events">
-    <div class="events-head"><h2>기록</h2><a class="events-all" href="#/audit">전체 보기</a></div>
-    <div class="scroll"><table class="t ev-t">
-      <thead><tr><th scope="col">시간</th><th scope="col">서버</th><th scope="col">내용</th><th scope="col">누가</th></tr></thead>
-      <tbody></tbody>
-    </table></div>
-  </section>
 </div>`
   const grid = el.querySelector('.folders')
   const search = el.querySelector('.search input')
   const clockEl = el.querySelector('.clock')
-  const eventsBody = el.querySelector('.ev-t tbody')
   let servers = []
   let th = null
   let cards = new Map()
@@ -205,19 +191,9 @@ export function render(el) {
     })
     .finally(() => (loading = null)))
 
-  const loadEvents = () => api('GET', '/api/events?limit=5').then(
-    events => (eventsBody.innerHTML = html`${eventsHtml(events)}`),
-    err => (eventsBody.innerHTML = html`<tr><td colspan="4" class="tone-red">${failText(err)}</td></tr>`),
-  )
-
-  const reload = () => {
-    load()
-    loadEvents()
-  }
-
   const tick = () => (clockEl.textContent = clock(new Date()))
   tick()
-  reload()
+  load()
   search.addEventListener('input', filter)
   grid.addEventListener('click', e => {
     const head = e.target.closest('.folder-head')
@@ -232,7 +208,7 @@ export function render(el) {
     localStorage.setItem(foldKey, JSON.stringify([...folded]))
   })
   const clockTimer = setInterval(tick, 1000)
-  const reloadTimer = setInterval(reload, 60000)
+  const reloadTimer = setInterval(load, 60000)
   const stopLive = live(items => {
     let unknown = false
     for (const l of items) {

@@ -18,8 +18,8 @@ const rowHtml = ev => {
 
 export function render(el) {
   el.innerHTML = html`<div class="page log">
-  <a class="back" href="#/">← 대시보드</a>
-  <h1 class="dh title">감사 로그</h1>
+  <nav class="tabs" aria-label="화면"><a href="#/">서버</a><a href="#/audit" aria-current="page">기록</a></nav>
+  <h1 class="dh title">기록</h1>
   <form class="filters">
     <label class="f">서버<select class="in" name="server"><option value="">전체 서버</option></select></label>
     <label class="f">종류<select class="in" name="kind">

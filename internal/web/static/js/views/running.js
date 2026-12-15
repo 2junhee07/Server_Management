@@ -142,7 +142,7 @@ export async function render(el, { id }) {
     try {
       const next = await api('POST', '/api/servers/' + s.id + '/docker', { action: act, id: ct.id })
       if (inv) inv.containers = inv.containers.map(c => (c.id === ct.id ? next : c))
-      setToast(hhmm(Date.now()) + ' ' + (next.name || ct.name) + ' ' + acts[act].done + '. 감사 로그에 기록됨.')
+      setToast(hhmm(Date.now()) + ' ' + (next.name || ct.name) + ' ' + acts[act].done + '. 기록 탭에 남았어요.')
     } catch (err) {
       setToast(err.error, true)
     } finally {
@@ -154,6 +154,9 @@ export async function render(el, { id }) {
   const load = async () => {
     refresh.disabled = true
     ask = null
+    box.setAttribute('aria-busy', 'true')
+    if (inv) asof.textContent = '불러오는 중…'
+    else box.innerHTML = html`<section class="pnl sec"><p class="sec-wait" role="status">서버에서 컨테이너, 포트, 프로세스를 모으는 중이에요. 몇 초 걸려요.</p></section>`
     try {
       inv = await api('GET', '/api/servers/' + s.id + '/inventory')
       box.innerHTML = html`${containersHtml(inv)}<div class="inv-grid">${portsHtml(inv)}${procsHtml(inv)}${servicesHtml(inv)}</div>`
@@ -161,9 +164,11 @@ export async function render(el, { id }) {
       asof.textContent = hhmm(Date.now()) + ' 기준'
     } catch (err) {
       inv = null
+      asof.textContent = ''
       box.innerHTML = html`<section class="pnl sec"><p class="er sec-er">${err.error ?? '불러오지 못했어요.'}</p></section>`
     } finally {
       refresh.disabled = false
+      box.setAttribute('aria-busy', 'false')
     }
   }
 
