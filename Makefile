@@ -1,4 +1,6 @@
-VERSION ?= $(shell git describe --always --dirty 2>/dev/null || echo dev)
+DAY := $(or $(shell git log -1 --format=%cd --date=format-local:%Y%m%d 2>/dev/null),dev)
+NTH := $(shell git log --format=%cd --date=format-local:%Y%m%d 2>/dev/null | grep -cx '$(DAY)')
+VERSION := $(or $(VERSION),0.1.0_$(DAY)$(if $(filter-out 0 1,$(NTH)),-$(shell expr $(NTH) - 1)))
 MODULE  = github.com/2junhee07/Server_Management
 LDFLAGS = -s -w -X $(MODULE)/internal/version.Version=$(VERSION)
 HUB_ARCH ?= amd64
