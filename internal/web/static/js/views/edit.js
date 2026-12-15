@@ -65,7 +65,7 @@ function openDelete(host, s) {
     form.outerHTML = html`<div class="pw-done">
   <h1 id="del-title" class="dh pw-title">${s.name} 삭제됨</h1>
   <p class="pw-warn">연결이 안 돼서 목록에서만 뺐어요. 서버에 남은 에이전트와 키 줄은 직접 지워 주세요.</p>
-  <a class="ob pw-close" href="#/">대시보드로</a>
+  <a class="ob pw-close" href="#/">서버 목록으로</a>
 </div>`
     dialog.querySelector('.pw-close').focus()
   })
@@ -89,7 +89,7 @@ export async function render(el, { id }) {
   let [s, list] = loaded
   el.innerHTML = html`<div class="page edit">
   <div class="edit-head">
-    <h1 class="dh edit-title">${s.name} 정보 수정</h1>
+    <h1 class="dh title edit-title">${s.name} 정보 수정</h1>
     <a class="edit-close" href="#/s/${s.id}">닫기</a>
   </div>
   <form class="pnl edit-form" novalidate>

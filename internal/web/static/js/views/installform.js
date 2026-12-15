@@ -172,7 +172,7 @@ export function wireInstall(box, { path, fields, doneText, onDone }) {
     paint(p)
     if (p.done) {
       if (onDone) onDone(body)
-      result.innerHTML = html`<div class="inst-done"><span>${doneText(body)}</span><a href="#/">대시보드에서 보기</a></div>`
+      result.innerHTML = html`<div class="inst-done"><span>${doneText(body)}</span><a href="#/">서버 목록에서 보기</a></div>`
       result.querySelector('a').focus()
     } else {
       result.innerHTML = html`<button class="ob lg retry" type="button">다시 시도</button>`

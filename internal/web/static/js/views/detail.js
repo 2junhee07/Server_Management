@@ -13,11 +13,10 @@ const ranges = {
 const current = html`aria-current="page"`
 
 export function headHtml(s, tab, extra) {
-  return html`<a class="back" href="#/">← 대시보드</a>
-<div class="head">
+  return html`<div class="head">
   <div class="head-main">
     <div class="head-line">
-      <h1 class="dh head-name">${s.name}</h1>
+      <h1 class="dh title head-name">${s.name}</h1>
       <span class="st"><span class="sq"></span><span class="st-text"></span></span>
     </div>
     <div class="head-sub"></div>

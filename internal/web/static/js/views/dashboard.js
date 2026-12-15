@@ -104,20 +104,16 @@ function paintDots(el, s) {
 const failText = err => err.error ?? '불러오지 못했어요.'
 
 export function render(el) {
-  el.innerHTML = html`<div class="dash">
-  <header class="dash-head">
-    <span class="brand">server-hub</span>
-    <span class="dh dash-count"></span>
+  el.innerHTML = html`<div class="page dash">
+  <div class="dash-head">
+    <h1 class="dh title dash-count"></h1>
     <span class="blocks" role="img"></span>
     <span class="counts"></span>
     <span class="dash-power"><span class="dash-power-label">전체 전력</span><span class="dh dash-power-num"></span><span class="dash-power-sub"></span></span>
     <span class="grow"></span>
     <label class="search"><input type="search" placeholder="이름, IP 찾기" aria-label="서버 찾기"></label>
     <span class="dh clock" aria-label="지금 시각"></span>
-    <a class="ob" href="#/settings">설정</a>
-    <a class="ob primary" href="#/add">+ 서버 추가</a>
-  </header>
-  <nav class="tabs dash-tabs" aria-label="화면"><a href="#/" aria-current="page">서버</a><a href="#/audit">로그</a></nav>
+  </div>
   <div class="folders"></div>
 </div>`
   const grid = el.querySelector('.folders')

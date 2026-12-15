@@ -9,7 +9,7 @@ export async function render(el, { id }) {
     el.innerHTML = html`<div class="page"><p class="er">${err.error}</p></div>`
   })
   if (!s) return
-  el.innerHTML = html`<div class="con">
+  el.innerHTML = html`<div class="wrap con">
   <div class="con-bar">
     <a class="con-back" href="#/s/${s.id}">← ${s.name}</a>
     <div class="con-tabs">

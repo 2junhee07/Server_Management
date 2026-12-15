@@ -11,7 +11,6 @@ export async function render(el) {
   })
   if (!st) return
   el.innerHTML = html`<div class="page sets">
-  <a class="back" href="#/">← 대시보드</a>
   <h1 class="dh title">설정</h1>
   <div class="set-grid">
     <form class="pnl set th-form">

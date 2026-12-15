@@ -14,10 +14,9 @@ const serverFields = html`<div class="row2">
 
 export function render(el) {
   el.innerHTML = html`<div class="page add">
-  <a class="back" href="#/">← 대시보드</a>
   <div>
-    <h1 class="dh add-title">서버 추가</h1>
-    <p class="lead">SSH 접속 정보를 넣으면 hub가 접속해서 에이전트를 설치하고, 끝나면 바로 대시보드에 나와요.</p>
+    <h1 class="dh title">서버 추가</h1>
+    <p class="lead">SSH 접속 정보를 넣으면 hub가 접속해서 에이전트를 설치하고, 끝나면 바로 서버 목록에 나와요.</p>
   </div>
   ${installHtml(serverFields, '', '#/')}
 </div>`
