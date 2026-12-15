@@ -257,6 +257,13 @@ button,input,select,textarea{font:inherit;color:inherit}
 .sec-body::-webkit-scrollbar{width:8px;height:8px}
 .sec-body::-webkit-scrollbar-thumb{background:var(--edge);border-radius:4px}
 .sec-body::-webkit-scrollbar-thumb:hover{background:var(--edge-hover)}
+@media (min-width:1000px) and (min-height:640px){
+  .page.run{height:100vh;height:100dvh;padding-bottom:20px}
+  .run .inv{flex:1;min-height:0;display:grid;grid-template-rows:fit-content(42%) minmax(0,1fr)}
+  .run .inv>.sec,.run .inv-grid>.sec{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+  .run .inv-grid{min-height:0;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:minmax(0,1fr)}
+  .run .sec-body{flex:1;min-height:0;max-height:none}
+}
 
 .pw{width:440px;max-width:calc(100vw - 32px);padding:22px;border-radius:12px;border:1px solid var(--edge);background:var(--panel);color:var(--fg)}
 .pw::backdrop{background:rgba(0,0,0,.72)}

@@ -117,7 +117,7 @@ export function render(el) {
     <a class="ob" href="#/settings">설정</a>
     <a class="ob primary" href="#/add">+ 서버 추가</a>
   </header>
-  <nav class="tabs dash-tabs" aria-label="화면"><a href="#/" aria-current="page">서버</a><a href="#/audit">기록</a></nav>
+  <nav class="tabs dash-tabs" aria-label="화면"><a href="#/" aria-current="page">서버</a><a href="#/audit">로그</a></nav>
   <div class="folders"></div>
 </div>`
   const grid = el.querySelector('.folders')

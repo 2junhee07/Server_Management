@@ -82,7 +82,7 @@ export async function render(el, { id }) {
     el.innerHTML = html`<div class="page"><p class="er">${err.error}</p></div>`
   })
   if (!s) return
-  el.innerHTML = html`<div class="page detail">
+  el.innerHTML = html`<div class="page detail run">
   ${headHtml(s, 'running', html`<span class="grow"></span><span class="asof"></span><button class="ob sb refresh" type="button">새로 고침</button>`)}
   <div class="inv"></div>
 </div>`
@@ -142,7 +142,7 @@ export async function render(el, { id }) {
     try {
       const next = await api('POST', '/api/servers/' + s.id + '/docker', { action: act, id: ct.id })
       if (inv) inv.containers = inv.containers.map(c => (c.id === ct.id ? next : c))
-      setToast(hhmm(Date.now()) + ' ' + (next.name || ct.name) + ' ' + acts[act].done + '. 기록 탭에 남았어요.')
+      setToast(hhmm(Date.now()) + ' ' + (next.name || ct.name) + ' ' + acts[act].done + '. 로그 탭에 남았어요.')
     } catch (err) {
       setToast(err.error, true)
     } finally {

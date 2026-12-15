@@ -156,7 +156,7 @@ export async function render(el, { id }) {
       s = { ...s, ...await api('PATCH', '/api/servers/' + s.id, body) }
       hideHostKey()
       title.textContent = s.name + ' 정보 수정'
-      say(msg, '저장됨. 기록 탭에 남았어요.')
+      say(msg, '저장됨. 로그 탭에 남았어요.')
     } catch (err) {
       if (err.status === 409 && err.host_key_fingerprint) {
         hostKey = { body, fp: err.host_key_fingerprint }

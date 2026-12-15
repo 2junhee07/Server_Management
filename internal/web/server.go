@@ -96,7 +96,11 @@ func New(d Deps) http.Handler {
 	static, _ := fs.Sub(staticFiles, "static")
 	mux := http.NewServeMux()
 	mux.Handle("/api/", h.guard(api))
-	mux.Handle("/", http.FileServerFS(static))
+	files := http.FileServerFS(static)
+	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		files.ServeHTTP(w, r)
+	}))
 	return securityHeaders(mux)
 }
 

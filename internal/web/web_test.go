@@ -143,6 +143,7 @@ func TestAPIRequiresLogin(t *testing.T) {
 		"X-Frame-Options":         "DENY",
 		"Referrer-Policy":         "no-referrer",
 		"Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+		"Cache-Control":           "no-cache",
 	}
 	for k, v := range want {
 		if got := w.Header().Get(k); got != v {
