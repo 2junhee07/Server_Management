@@ -39,7 +39,7 @@ function containersHtml(inv) {
     <button class="ob sb ask-cancel" type="button">취소</button>
     <button class="ob sb ask-go" type="button"></button>
   </div>
-  ${list.length > 0 && html`<div class="scroll"><table class="t ct-t">
+  ${list.length > 0 && html`<div class="scroll sec-body" tabindex="0" aria-label="Docker 컨테이너 목록"><table class="t ct-t">
     <thead><tr><th scope="col">이름</th><th scope="col">이미지</th><th scope="col">상태</th><th scope="col">포트</th><th scope="col" class="r">작업</th></tr></thead>
     <tbody></tbody>
   </table></div>`}
@@ -51,10 +51,10 @@ function portsHtml(inv) {
   const list = inv.ports || []
   return html`<section class="pnl sec">
   <h2 class="sec-head">열린 포트 ${sectionNote(inv.ports_err, list.length + '개')}</h2>
-  ${list.length > 0 && html`<table class="t port-t">
+  ${list.length > 0 && html`<div class="sec-body" tabindex="0" aria-label="열린 포트 목록"><table class="t port-t">
     <thead><tr><th scope="col">포트</th><th scope="col">종류</th><th scope="col">받는 주소</th><th scope="col">프로세스</th></tr></thead>
     <tbody>${list.map(p => html`<tr><td class="dh num">${p.port}</td><td>${p.proto.toUpperCase()}</td><td>${addrText(p.addr)}</td><td>${p.process}</td></tr>`)}</tbody>
-  </table>`}
+  </table></div>`}
 </section>`
 }
 
@@ -62,10 +62,10 @@ function procsHtml(inv) {
   const list = inv.procs || []
   return html`<section class="pnl sec">
   <h2 class="sec-head">CPU, 메모리 많이 쓰는 프로세스 ${inv.procs_err && sectionNote(inv.procs_err)}</h2>
-  ${list.length > 0 && html`<table class="t proc-t">
+  ${list.length > 0 && html`<div class="sec-body" tabindex="0" aria-label="프로세스 목록"><table class="t proc-t">
     <thead><tr><th scope="col">PID</th><th scope="col">이름</th><th scope="col" class="r">CPU</th><th scope="col" class="r">메모리</th></tr></thead>
     <tbody>${list.map(p => html`<tr><td class="dim">${p.pid}</td><td>${p.name}</td><td class="dh num r">${p.cpu_pct.toFixed(1)}%</td><td class="dh num r">${bytes(p.rss)}</td></tr>`)}</tbody>
-  </table>`}
+  </table></div>`}
 </section>`
 }
 
@@ -73,7 +73,7 @@ function servicesHtml(inv) {
   const list = inv.services || []
   return html`<section class="pnl sec svc">
   <h2 class="sec-head">실행 중인 서비스 ${sectionNote(inv.services_err, 'systemd ' + list.length + '개, 보기만 가능')}</h2>
-  <div class="chips">${list.map(name => html`<span class="chip">${name}</span>`)}</div>
+  <div class="sec-body" tabindex="0" aria-label="서비스 목록"><div class="chips">${list.map(name => html`<span class="chip">${name}</span>`)}</div></div>
 </section>`
 }
 

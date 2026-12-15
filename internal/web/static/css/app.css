@@ -259,6 +259,11 @@ button,input,select,textarea{font:inherit;color:inherit}
 .svc .sec-head{padding:0 0 10px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;font-size:13px}
 .chip{padding:5px 10px;border-radius:6px;border:1px solid var(--line)}
+.sec-body{max-height:min(60vh,440px);overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--edge) transparent;border-radius:8px}
+.sec-body .t th{position:sticky;top:0;z-index:1;background:var(--panel)}
+.sec-body::-webkit-scrollbar{width:8px;height:8px}
+.sec-body::-webkit-scrollbar-thumb{background:var(--edge);border-radius:4px}
+.sec-body::-webkit-scrollbar-thumb:hover{background:var(--edge-hover)}
 
 .pw{width:440px;max-width:calc(100vw - 32px);padding:22px;border-radius:12px;border:1px solid var(--edge);background:var(--panel);color:var(--fg)}
 .pw::backdrop{background:rgba(0,0,0,.72)}
