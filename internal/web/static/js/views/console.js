@@ -36,7 +36,7 @@ export async function render(el, { id }) {
   let stopped = false
 
   await document.fonts.load("14px 'Nanum Gothic Coding'").catch(() => {})
-  const term = new Terminal({ fontFamily: "'Nanum Gothic Coding', monospace", fontSize: 14, cursorBlink: true, theme: { background: '#000000', foreground: '#CFD8DD' } })
+  const term = new Terminal({ fontFamily: "'Nanum Gothic Coding', monospace", fontSize: 14, cursorBlink: true, theme: { background: '#000000', foreground: '#C8F7DA', cursor: '#34F58A', selectionBackground: '#1F6B41' } })
   const fit = new FitAddon.FitAddon()
   term.loadAddon(fit)
   term.open(box)

@@ -5,7 +5,7 @@ export function render(el) {
   el.innerHTML = html`<div class="login">
   <form class="pnl login-box">
     <div class="login-head">
-      <span class="brand">server-hub</span>
+      <span class="brand"><img src="/icon.svg" alt="" width="24" height="24">server-hub</span>
       <h1 class="dh title">로그인</h1>
     </div>
     <label class="f">관리자 비밀번호<input class="in" name="password" type="password" autocomplete="current-password" required></label>

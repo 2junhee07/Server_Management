@@ -25,7 +25,7 @@ const root = document.getElementById('app')
 const top = document.createElement('header')
 top.className = 'topbar'
 top.innerHTML = html`<div class="wrap topbar-in">
-  <a class="brand" href="#/">server-hub</a>
+  <a class="brand" href="#/"><img src="/icon.svg" alt="" width="24" height="24">server-hub</a>
   <nav class="topnav" aria-label="메뉴"><a href="#/" data-nav="/">서버</a><a href="#/audit" data-nav="/audit">로그</a><a href="#/settings" data-nav="/settings">설정</a></nav>
   <span class="grow"></span>
   <a class="ob primary" href="#/add">+ 서버 추가</a>
