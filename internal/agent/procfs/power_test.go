@@ -73,3 +73,60 @@ func TestReadPowerMeter(t *testing.T) {
 		t.Fatal("no hwmon must report nothing")
 	}
 }
+
+func TestReadMSREnergy(t *testing.T) {
+	for _, tc := range []struct {
+		vendor          string
+		unitReg, pkgReg int64
+	}{
+		{"AuthenticAMD", 0xC0010299, 0xC001029B},
+		{"HygonGenuine", 0xC0010299, 0xC001029B},
+		{"GenuineIntel", 0x606, 0x611},
+	} {
+		root := t.TempDir()
+		writeTree(t, root, map[string]string{
+			"proc/cpuinfo": "processor\t: 0\nvendor_id\t: " + tc.vendor + "\nmodel name\t: x\n",
+			"sys/devices/system/cpu/cpu0/topology/physical_package_id": "0\n",
+			"sys/devices/system/cpu/cpu1/topology/physical_package_id": "0\n",
+			"sys/devices/system/cpu/cpu2/topology/physical_package_id": "1\n",
+		})
+		var reads []string
+		readMSR = func(path string, reg int64) (uint64, error) {
+			rel, _ := filepath.Rel(root, path)
+			reads = append(reads, rel)
+			switch reg {
+			case tc.unitReg:
+				return 0x000A1003, nil
+			case tc.pkgReg:
+				return 0xFFFFFFFF_00010000, nil
+			}
+			return 0, os.ErrInvalid
+		}
+		got := ReadMSREnergy(root)
+		want := Energy{UJ: 1_000_000, MaxUJ: 65_536_000_000}
+		if len(got) != 2 || got["msr:0"] != want || got["msr:1"] != want {
+			t.Errorf("%s: %+v", tc.vendor, got)
+		}
+		for _, r := range reads {
+			if r != "dev/cpu/0/msr" && r != "dev/cpu/2/msr" {
+				t.Errorf("%s: read %s, want one cpu per package", tc.vendor, r)
+			}
+		}
+	}
+	readMSR = msrAt
+}
+
+func TestReadMSREnergySkips(t *testing.T) {
+	root := t.TempDir()
+	writeTree(t, root, map[string]string{
+		"proc/cpuinfo": "vendor_id\t: CentaurHauls\n",
+		"sys/devices/system/cpu/cpu0/topology/physical_package_id": "0\n",
+	})
+	if got := ReadMSREnergy(root); len(got) != 0 {
+		t.Errorf("unknown vendor: %+v", got)
+	}
+	writeTree(t, root, map[string]string{"proc/cpuinfo": "vendor_id\t: AuthenticAMD\n"})
+	if got := ReadMSREnergy(root); len(got) != 0 {
+		t.Errorf("no msr device: %+v", got)
+	}
+}

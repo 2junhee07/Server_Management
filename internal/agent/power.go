@@ -79,6 +79,9 @@ func (p *power) read(virt string, now time.Time) (*float64, string) {
 			return &sw, "system"
 		}
 		e := procfs.ReadRAPL(p.root)
+		if len(e) == 0 {
+			e = procfs.ReadMSREnergy(p.root)
+		}
 		if cw, ok := procfs.RAPLWatts(p.prev, e, now.Sub(p.prevAt)); ok {
 			w += cw
 			parts = append(parts, "cpu")
