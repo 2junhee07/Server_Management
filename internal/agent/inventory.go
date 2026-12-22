@@ -222,7 +222,7 @@ func ValidContainerID(id string) bool { return containerID.MatchString(id) }
 
 func DockerAction(ctx context.Context, ex Exec, action, id string) (proto.Container, error) {
 	switch action {
-	case "start", "stop", "restart":
+	case "start", "stop", "restart", "rm":
 	default:
 		return proto.Container{}, fmt.Errorf("invalid action %q", action)
 	}
@@ -231,6 +231,9 @@ func DockerAction(ctx context.Context, ex Exec, action, id string) (proto.Contai
 	}
 	if _, err := ex(ctx, "docker", action, id); err != nil {
 		return proto.Container{}, err
+	}
+	if action == "rm" {
+		return proto.Container{ID: id, State: "removed"}, nil
 	}
 	out, err := ex(ctx, "docker", "ps", "-a", "--no-trunc", "--filter", "id="+id, "--format", psArgs)
 	if err != nil {

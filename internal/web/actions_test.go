@@ -102,6 +102,8 @@ func fakeHost(user, cmd string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, `{"containers":[{"id":%q,"name":"pgbouncer","state":"running"}],"services":["nginx.service"],"ports":[],"procs":[]}`, pgID)
 	case cmd == agentCmd+" docker stop "+pgID:
 		fmt.Fprintf(stdout, `{"id":%q,"name":"pgbouncer","state":"exited","status":"Exited (0)"}`, pgID)
+	case cmd == agentCmd+" docker rm "+pgID:
+		fmt.Fprintf(stdout, `{"id":%q,"name":"","state":"removed","status":""}`, pgID)
 	}
 	return 0
 }
@@ -329,6 +331,26 @@ func TestDockerRunsAndAudits(t *testing.T) {
 		t.Fatalf("remote commands %q", got)
 	}
 	e.serverAudit(id, "db-01", "pgbouncer 컨테이너 중지")
+}
+
+func TestDockerRemoveForgetsAndAudits(t *testing.T) {
+	checkNoLeaks(t)
+	e := newEnv(t, true)
+	r := e.withSSH(&sshtest.Server{}, true)
+	id := e.connect(r, "db-01")
+	c, path := e.session(), "/api/servers/"+itoa(id)+"/docker"
+	expect(t, e.do("GET", "/api/servers/"+itoa(id)+"/inventory", "", c), 200, "")
+	w := e.do("POST", path, `{"action":"rm","id":"`+pgID+`"}`, c)
+	expect(t, w, 200, "")
+	if ct := decode[proto.Container](t, w); ct.ID != pgID || ct.State != "removed" {
+		t.Fatalf("container %s", w.Body)
+	}
+	expect(t, e.do("POST", path, `{"action":"start","id":"`+pgID+`"}`, c), 400, msgUnknownDocker)
+	want := []string{agentCmd + " inventory", agentCmd + " docker rm " + pgID}
+	if got := otherCmds(r.srv); !slices.Equal(got, want) {
+		t.Fatalf("remote commands %q", got)
+	}
+	e.serverAudit(id, "db-01", "pgbouncer 컨테이너 삭제")
 }
 
 func TestInstallNoRowOnFailure(t *testing.T) {

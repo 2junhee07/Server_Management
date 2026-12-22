@@ -53,6 +53,6 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: server-hub-agent version|stream|inventory|docker <start|stop|restart> <id>")
+	fmt.Fprintln(os.Stderr, "usage: server-hub-agent version|stream|inventory|docker <start|stop|restart|rm> <id>")
 	os.Exit(2)
 }
