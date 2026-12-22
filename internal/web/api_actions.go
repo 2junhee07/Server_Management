@@ -20,7 +20,7 @@ const (
 )
 
 var (
-	dockerWords = map[string]string{"start": "시작", "stop": "중지", "restart": "재시작"}
+	dockerWords = map[string]string{"start": "시작", "stop": "중지", "restart": "재시작", "rm": "삭제"}
 	powerWords  = map[string]string{"reboot": "재시작", "poweroff": "종료"}
 )
 
@@ -88,7 +88,7 @@ func (h *handler) docker(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.containersMu.Lock()
-	_, known := h.containers[s.ID][body.ID]
+	name, known := h.containers[s.ID][body.ID]
 	h.containersMu.Unlock()
 	if !agent.ValidContainerID(body.ID) || !known {
 		writeErr(w, http.StatusBadRequest, msgUnknownDocker)
@@ -112,10 +112,15 @@ func (h *handler) docker(w http.ResponseWriter, r *http.Request) {
 	}
 	h.containersMu.Lock()
 	if names := h.containers[s.ID]; names != nil {
-		names[body.ID] = ct.Name
+		if body.Action == "rm" {
+			delete(names, body.ID)
+		} else {
+			names[body.ID] = ct.Name
+			name = ct.Name
+		}
 	}
 	h.containersMu.Unlock()
-	h.auditServer(s, ct.Name+" 컨테이너 "+word)
+	h.auditServer(s, name+" 컨테이너 "+word)
 	writeJSON(w, http.StatusOK, ct)
 }
 

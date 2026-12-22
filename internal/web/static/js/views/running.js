@@ -13,18 +13,27 @@ const acts = {
     body: '이 컨테이너를 쓰는 앱 연결이 끊겨요. 다시 시작 버튼으로 켤 수 있어요.',
   },
   restart: { busy: '재시작하는 중…', done: '재시작함', go: '재시작', title: '컨테이너를 재시작할까요?', body: '몇 초 동안 연결이 끊겨요.' },
+  rm: {
+    busy: '삭제하는 중…',
+    done: '삭제함',
+    go: '삭제',
+    title: '컨테이너를 삭제할까요?',
+    body: '컨테이너가 목록에서 사라지고 되돌릴 수 없어요. 이미지와 이름 있는 볼륨은 남아요.',
+  },
 }
+const danger = act => act === 'stop' || act === 'rm'
+const noteText = n => n + '개. 시작, 중지, 재시작하고 멈춘 컨테이너는 삭제할 수 있어요.'
 
 function rowHtml(c, busy) {
   const running = c.state === 'running'
   const state = busy ? ['busy', acts[busy].busy] : running ? ['run', '실행 중'] : ['stop', '멈춤']
-  const button = (act, label) => html`<button class="ob sb" type="button" data-act="${act}" ${busy && html`aria-disabled="true"`}>${label}</button>`
+  const button = (act, label) => html`<button class="ob sb${act === 'rm' ? ' danger' : ''}" type="button" data-act="${act}" ${busy && html`aria-disabled="true"`}>${label}</button>`
   return html`<tr data-id="${c.id}">
   <th scope="row">${c.name}</th>
   <td class="dim">${c.image}</td>
   <td class="state-${state[0]}"><span class="sq"></span>${state[1]}</td>
   <td>${c.ports}</td>
-  <td class="acts-cell">${running ? [button('restart', '재시작'), ' ', button('stop', '중지')] : button('start', '시작')}</td>
+  <td class="acts-cell">${running ? [button('restart', '재시작'), ' ', button('stop', '중지')] : [button('start', '시작'), ' ', button('rm', '삭제')]}</td>
 </tr>`
 }
 
@@ -33,7 +42,7 @@ const sectionNote = (err, text) => html`<span class="sec-note">${err || text}</s
 function containersHtml(inv) {
   const list = inv.containers || []
   return html`<section class="pnl sec">
-  <div class="sec-head"><h2>Docker 컨테이너</h2>${sectionNote(inv.containers_err, list.length + '개. 시작, 중지, 재시작할 수 있어요.')}</div>
+  <div class="sec-head"><h2>Docker 컨테이너</h2>${sectionNote(inv.containers_err, noteText(list.length))}</div>
   <div class="ask" role="alertdialog" aria-label="컨테이너 작업 확인" hidden>
     <span class="ask-text"><b class="ask-title"></b><br><span class="ask-body"></span></span>
     <button class="ob sb ask-cancel" type="button">취소</button>
@@ -128,7 +137,7 @@ export async function render(el, { id }) {
       return
     }
     const a = acts[ask.act]
-    panel.classList.toggle('stop', ask.act === 'stop')
+    panel.classList.toggle('stop', danger(ask.act))
     panel.querySelector('.ask-title').textContent = ask.ct.name + ' ' + a.title
     panel.querySelector('.ask-body').textContent = a.body
     panel.querySelector('.ask-go').textContent = ask.ct.name + ' ' + a.go
@@ -141,7 +150,15 @@ export async function render(el, { id }) {
     setToast('')
     try {
       const next = await api('POST', '/api/servers/' + s.id + '/docker', { action: act, id: ct.id })
-      if (inv) inv.containers = inv.containers.map(c => (c.id === ct.id ? next : c))
+      if (act === 'rm') {
+        if (inv) inv.containers = inv.containers.filter(c => c.id !== ct.id)
+        const tr = rowOf(ct.id)
+        const list = tr && tr.closest('.sec-body')
+        if (tr) tr.remove()
+        if (list) list.focus()
+        const note = box.querySelector('.sec-note')
+        if (note && inv) note.textContent = noteText(inv.containers.length)
+      } else if (inv) inv.containers = inv.containers.map(c => (c.id === ct.id ? next : c))
       setToast(hhmm(Date.now()) + ' ' + (next.name || ct.name) + ' ' + acts[act].done + '. 로그 탭에 남았어요.')
     } catch (err) {
       setToast(err.error, true)

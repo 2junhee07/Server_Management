@@ -12,6 +12,8 @@ import (
 	"testing"
 	"text/template"
 	"time"
+
+	"github.com/2junhee07/Server_Management/internal/proto"
 )
 
 func fixture(t *testing.T, name string) []byte {
@@ -136,7 +138,15 @@ func TestDockerActionArgs(t *testing.T) {
 		t.Errorf("%v", calls)
 	}
 	calls = nil
-	if _, err := DockerAction(context.Background(), ex, "rm", id); err == nil {
+	c, err = DockerAction(context.Background(), ex, "rm", id)
+	if err != nil || c != (proto.Container{ID: id, State: "removed"}) {
+		t.Fatalf("rm err=%v c=%+v", err, c)
+	}
+	if want := [][]string{{"docker", "rm", id}}; !reflect.DeepEqual(calls, want) {
+		t.Errorf("rm %v", calls)
+	}
+	calls = nil
+	if _, err := DockerAction(context.Background(), ex, "kill", id); err == nil {
 		t.Error("bad action accepted")
 	}
 	if _, err := DockerAction(context.Background(), ex, "stop", "x;y"); err == nil {
