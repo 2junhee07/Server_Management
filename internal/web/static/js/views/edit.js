@@ -8,7 +8,7 @@ function openDelete(host, s) {
   dialog.className = 'pw'
   dialog.setAttribute('aria-labelledby', 'del-title')
   dialog.innerHTML = html`<form class="pw-body">
-  <h1 id="del-title" class="dh pw-title">${s.name} 삭제</h1>
+  <h1 id="del-title" class="pw-title">${s.name} 삭제</h1>
   <p class="pw-warn">목록에서 빼고 그 서버의 에이전트도 제거. 지난 기록은 30일 뒤 삭제</p>
   <label class="f pw-name">
     <span>확인하려면 서버 이름 <b>${s.name}</b> 입력</span>
@@ -63,7 +63,7 @@ function openDelete(host, s) {
       return
     }
     form.outerHTML = html`<div class="pw-done">
-  <h1 id="del-title" class="dh pw-title">${s.name} 삭제됨</h1>
+  <h1 id="del-title" class="pw-title">${s.name} 삭제됨</h1>
   <p class="pw-warn">연결이 안 돼서 목록에서만 뺐어요. 서버에 남은 에이전트와 키 줄은 직접 지워 주세요.</p>
   <a class="ob pw-close" href="#/">서버 목록으로</a>
 </div>`
@@ -89,10 +89,10 @@ export async function render(el, { id }) {
   let [s, list] = loaded
   el.innerHTML = html`<div class="page edit">
   <div class="edit-head">
-    <h1 class="dh title edit-title">${s.name} 정보 수정</h1>
+    <h1 class="edit-title">${s.name} 정보 수정</h1>
     <a class="edit-close" href="#/s/${s.id}">닫기</a>
   </div>
-  <form class="pnl edit-form" novalidate>
+  <form class="edit-form" novalidate>
     <div class="row2">
       <label class="f">표시 이름<input class="in" name="name" value="${s.name}" autocomplete="off" spellcheck="false">${errSpan('name')}</label>
       <label class="f">그룹<input class="in" name="group" value="${s.group}" list="groups" autocomplete="off">${errSpan('group')}</label>
@@ -114,11 +114,11 @@ export async function render(el, { id }) {
     <p class="msg" aria-live="polite"></p>
     <div class="ask hk" hidden>
       <span class="ask-text hk-text"></span>
-      <button class="ob sb ask-go hk-go" type="button">이 키로 저장</button>
+      <button class="ob ask-go hk-go" type="button">이 키로 저장</button>
     </div>
     <div class="acts">
-      <button class="ob lg test" type="button">접속 테스트</button>
-      <button class="ob lg primary save" type="submit">저장</button>
+      <button class="ob test" type="button">접속 테스트</button>
+      <button class="ob primary save" type="submit">저장</button>
     </div>
   </form>
   <section id="reinstall" class="reinst" aria-label="비밀번호로 다시 설정" hidden>
@@ -126,8 +126,8 @@ export async function render(el, { id }) {
   </section>
   <section class="danger-zone" aria-labelledby="dz-title">
     <h2 id="dz-title">위험 작업</h2>
-    <div class="dz-row"><span class="grow">에이전트를 지우고 같은 정보로 다시 설치</span><button class="ob lg agent" type="button">에이전트 재설치</button></div>
-    <div class="dz-row"><span class="grow">목록에서 빼고 그 서버의 에이전트도 제거. 지난 기록은 30일 뒤 삭제</span><button class="ob lg danger del" type="button">서버 삭제</button></div>
+    <div class="dz-row"><span class="grow">에이전트를 지우고 같은 정보로 다시 설치</span><button class="ob agent" type="button">에이전트 재설치</button></div>
+    <div class="dz-row"><span class="grow">목록에서 빼고 그 서버의 에이전트도 제거. 지난 기록은 30일 뒤 삭제</span><button class="ob danger del" type="button">서버 삭제</button></div>
     <p class="msg dz-msg" aria-live="polite"></p>
   </section>
 </div>`

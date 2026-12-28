@@ -1,6 +1,6 @@
 import { api, live } from '../api.js'
 import { html } from '../dom.js'
-import { segments, minuteShade, mbps, uptime, statusText, statusGroup, isUp, gauges, clock, eventTime, watts, power, powerSum, folders } from '../fmt.js'
+import { mbps, uptime, statusText, statusGroup, isUp, gauges, eventTime, watts, power, powerSum, folders } from '../fmt.js'
 
 const groups = [
   ['ok', '정상'],
@@ -9,37 +9,18 @@ const groups = [
   ['off', '꺼짐'],
 ]
 
-const cardHtml = s => html`<a class="pnl card" href="#/s/${s.id}" data-id="${s.id}">
-  <div class="card-top">
-    <div class="card-id"><div class="dh card-name"></div><div class="card-sub"></div></div>
-    <span class="st"><span class="sq"></span><span class="st-text"></span></span>
-  </div>
-  <div class="gauges">${['CPU', '메모리', '디스크'].map(label => html`<div class="gauge">
-    <span class="g-label">${label}</span>
-    <span class="segs" role="img">${Array(20).fill(html`<span class="seg"></span>`)}</span>
-    <span class="dh g-num"></span>
-    <span class="g-sub"></span>
-  </div>`)}</div>
-  <div class="net">
-    <span class="net-label">네트워크</span>
-    <span class="dh net-num net-down"></span>
-    <span class="dh net-num net-up"></span>
-    <span class="net-unit">Mbps</span>
-    <span class="grow"></span>
-    <span class="net-time"></span>
-  </div>
-  <div class="pwr">
-    <span class="net-label">전력</span>
-    <span class="dh net-num pwr-now"></span>
-    <span class="net-unit pwr-src"></span>
-    <span class="grow"></span>
-    <span class="net-time pwr-max"></span>
-  </div>
-  <div>
-    <div class="dots" role="img">${Array(60).fill(html`<span class="dot"></span>`)}</div>
-    <div class="dots-axis"><span>60분 전 CPU</span><span>지금</span></div>
-  </div>
-</a>`
+const rowHtml = s => html`<tr class="srv" data-id="${s.id}">
+  <th scope="row"><a href="#/s/${s.id}">${s.name}</a></th>
+  <td class="dim c-ip">${s.host}</td>
+  <td><span class="st"></span></td>
+  <td class="r g"></td>
+  <td class="r g"></td>
+  <td class="r g"></td>
+  <td class="r c-net rx"></td>
+  <td class="r c-net tx"></td>
+  <td class="r c-pw pwr"></td>
+  <td class="r dim c-up up"></td>
+</tr>`
 
 const foldKey = 'server-hub.folded'
 
@@ -51,126 +32,91 @@ function foldedSet() {
   }
 }
 
-const folderHtml = (f, folded) => html`<section class="folder${folded ? ' closed' : ''}" data-group="${f.name}">
-  <button class="folder-head" type="button" aria-expanded="${String(!folded)}">
-    <span class="folder-arrow" aria-hidden="true"></span>
-    <span class="dh folder-name">${f.name || '그룹 없음'}</span>
-    <span class="folder-count">${f.servers.length}대</span>
-    <span class="grow"></span>
-    <span class="folder-power"></span>
-  </button>
-  <div class="cards"${folded ? html` hidden` : ''}>${f.servers.map(cardHtml)}</div>
-</section>`
+const folderHtml = (f, folded) => html`<tbody class="folder${folded ? ' closed' : ''}" data-group="${f.name}">
+  <tr class="folder-row"><th colspan="10" scope="rowgroup"><button class="folder-head" type="button" aria-expanded="${String(!folded)}">${f.name || '그룹 없음'} <span class="dim">${f.servers.length}대 <span class="folder-power"></span></span></button></th></tr>
+  ${f.servers.map(rowHtml)}
+</tbody>`
 
-const sumText = list => {
-  const { w, n } = powerSum(list)
-  return n ? '전력 ' + watts(w) : ''
-}
+const tableHtml = (list, folded) => html`<div class="scroll"><table class="t srv-t">
+  <thead><tr><th scope="col">이름</th><th scope="col" class="c-ip">IP</th><th scope="col">상태</th><th scope="col" class="r">CPU</th><th scope="col" class="r">메모리</th><th scope="col" class="r">디스크</th><th scope="col" class="r c-net">받기 Mbps</th><th scope="col" class="r c-net">보내기 Mbps</th><th scope="col" class="r c-pw">전력</th><th scope="col" class="r c-up">가동</th></tr></thead>
+  ${folders(list).map(f => folderHtml(f, folded.has(f.name)))}
+</table></div>`
 
-function paintCard(el, s, now, th) {
+function paintRow(el, s, now, th) {
   const st = statusText(s, now)
   const up = isUp(s)
-  el.dataset.tone = st.tone
-  el.querySelector('.card-name').textContent = s.name
-  el.querySelector('.card-sub').textContent = s.host
-  el.querySelector('.st').className = 'st tone-' + st.tone
-  el.querySelector('.st-text').textContent = st.text
-  const rows = el.querySelectorAll('.gauge')
+  const status = el.querySelector('.st')
+  status.className = 'st tone-' + st.tone
+  status.textContent = st.text
+  const cells = el.querySelectorAll('.g')
   gauges(s, th).forEach((g, i) => {
-    const row = rows[i]
-    const segs = segments(g.pct ?? 0, 20, g.limit)
-    row.querySelector('.segs').setAttribute('aria-label', g.label + ' ' + g.num)
-    row.querySelectorAll('.seg').forEach((seg, j) => (seg.className = 'seg ' + segs[j]))
-    const num = row.querySelector('.g-num')
-    num.textContent = g.num
-    num.className = 'dh g-num' + (g.pct == null ? ' none' : g.hot ? ' hot' : '')
-    row.querySelector('.g-sub').textContent = g.sub
+    cells[i].textContent = g.num
+    cells[i].classList.toggle('hot', g.hot)
   })
-  el.querySelector('.net-down').textContent = '↓ ' + (up ? mbps(s.rx_bps) : '--')
-  el.querySelector('.net-up').textContent = '↑ ' + (up ? mbps(s.tx_bps) : '--')
-  el.querySelector('.net-time').textContent = up ? uptime(s.sample.uptime_s) : s.last_at > 0 ? '마지막 응답 ' + eventTime(s.last_at, now) : ''
-  const p = power(s)
-  el.querySelector('.pwr-now').textContent = watts(p.now)
-  el.querySelector('.pwr-src').textContent = p.src
-  el.querySelector('.pwr-max').textContent = p.max != null ? '24시간 최대 ' + watts(p.max) : up ? '측정 안 됨' : ''
-}
-
-function paintDots(el, s) {
-  const dots = el.querySelector('.dots')
-  dots.setAttribute('aria-label', s.name + ' 최근 60분 CPU, 밝을수록 높음')
-  dots.querySelectorAll('.dot').forEach((dot, i) => (dot.className = 'dot ' + minuteShade(s.minutes[i])))
+  el.querySelector('.rx').textContent = up ? mbps(s.rx_bps) : '--'
+  el.querySelector('.tx').textContent = up ? mbps(s.tx_bps) : '--'
+  el.querySelector('.pwr').textContent = watts(power(s).now)
+  el.querySelector('.up').textContent = up ? uptime(s.sample.uptime_s) : s.last_at > 0 ? '마지막 응답 ' + eventTime(s.last_at, now) : ''
 }
 
 const failText = err => err.error ?? '불러오지 못했어요.'
 
 export function render(el) {
-  el.innerHTML = html`<div class="page dash">
+  el.innerHTML = html`<div class="page">
   <div class="dash-head">
-    <h1 class="dh title dash-count"></h1>
-    <span class="blocks" role="img"></span>
+    <h1 class="dash-count"></h1>
     <span class="counts"></span>
-    <span class="dash-power"><span class="dash-power-label">전체 전력</span><span class="dh dash-power-num"></span><span class="dash-power-sub"></span></span>
+    <span class="dash-power"></span>
     <span class="grow"></span>
-    <label class="search"><input type="search" placeholder="이름, IP 찾기" aria-label="서버 찾기"></label>
-    <span class="dh clock" aria-label="지금 시각"></span>
+    <input class="in search" type="search" placeholder="이름, IP 찾기" aria-label="서버 찾기">
   </div>
-  <div class="folders"></div>
+  <div class="list"></div>
 </div>`
-  const grid = el.querySelector('.folders')
-  const search = el.querySelector('.search input')
-  const clockEl = el.querySelector('.clock')
+  const box = el.querySelector('.list')
+  const search = el.querySelector('.search')
   let servers = []
   let th = null
-  let cards = new Map()
+  let rows = new Map()
   let shownIds = null
   let loading = null
 
   const filter = () => {
     const q = search.value.trim().toLowerCase()
-    for (const s of servers) cards.get(s.id).hidden = !!q && !(s.name.toLowerCase().includes(q) || s.host.toLowerCase().includes(q))
-    for (const sec of grid.querySelectorAll('.folder')) sec.hidden = [...sec.querySelectorAll('.card')].every(c => c.hidden)
+    for (const s of servers) rows.get(s.id).hidden = !!q && !(s.name.toLowerCase().includes(q) || s.host.toLowerCase().includes(q))
+    for (const sec of box.querySelectorAll('.folder')) sec.hidden = [...sec.querySelectorAll('.srv')].every(r => r.hidden)
   }
 
   const summary = () => {
     const counts = { ok: 0, check: 0, down: 0, off: 0 }
-    const tones = servers.map(s => {
-      counts[statusGroup(s)]++
-      return statusText(s).tone
-    })
-    const shown = groups.filter(([k]) => counts[k] > 0)
+    for (const s of servers) counts[statusGroup(s)]++
     el.querySelector('.dash-count').textContent = '서버 ' + servers.length + '대'
-    const blocks = el.querySelector('.blocks')
-    blocks.innerHTML = html`${tones.map(t => html`<span class="blk ${t}"></span>`)}`
-    blocks.setAttribute('aria-label', shown.map(([k, label]) => label + ' ' + counts[k]).join(', '))
-    el.querySelector('.counts').innerHTML = html`${shown.map(([k, label]) => html`<span class="count-${k}">${label} ${counts[k]}</span>`)}`
+    el.querySelector('.counts').innerHTML = html`${groups.filter(([k]) => counts[k] > 0).map(([k, label]) => html`<span class="count-${k}">${label} ${counts[k]}</span>`)}`
     const total = powerSum(servers)
-    el.querySelector('.dash-power-num').textContent = total.n ? watts(total.w) : '--'
-    el.querySelector('.dash-power-sub').textContent = total.n ? total.n + '대 합계' : '측정되는 서버 없음'
-    const secs = new Map([...grid.querySelectorAll('.folder')].map(sec => [sec.dataset.group, sec]))
+    el.querySelector('.dash-power').textContent = total.n ? '전력 ' + watts(total.w) : ''
+    const secs = new Map([...box.querySelectorAll('.folder')].map(sec => [sec.dataset.group, sec]))
     for (const f of folders(servers)) {
       const sec = secs.get(f.name)
-      if (sec) sec.querySelector('.folder-power').textContent = sumText(f.servers)
+      const sum = powerSum(f.servers)
+      if (sec) sec.querySelector('.folder-power').textContent = sum.n ? watts(sum.w) : ''
     }
   }
 
   const paintAll = () => {
     const now = Date.now()
-    for (const s of servers) paintCard(cards.get(s.id), s, now, th)
+    for (const s of servers) paintRow(rows.get(s.id), s, now, th)
     summary()
   }
 
   const show = list => {
     servers = list
-    const ids = list.map(s => s.id + ':' + s.group).join('\n')
+    const ids = JSON.stringify(list.map(s => [s.id, s.group, s.name, s.host]))
     if (ids !== shownIds) {
       shownIds = ids
-      const folded = foldedSet()
-      grid.innerHTML = list.length
-        ? html`${folders(list).map(f => folderHtml(f, folded.has(f.name)))}`
-        : html`<div class="pnl empty"><p>아직 서버가 없어요. 서버 추가로 첫 서버를 등록하세요.</p><a class="ob primary" href="#/add">+ 서버 추가</a></div>`
-      cards = new Map([...grid.querySelectorAll('.card')].map(c => [Number(c.dataset.id), c]))
+      box.innerHTML = list.length
+        ? tableHtml(list, foldedSet())
+        : html`<p>아직 서버가 없어요. 서버 추가로 첫 서버를 등록하세요.</p>`
+      rows = new Map([...box.querySelectorAll('.srv')].map(r => [Number(r.dataset.id), r]))
     }
-    for (const s of list) paintDots(cards.get(s.id), s)
     paintAll()
     filter()
   }
@@ -183,27 +129,27 @@ export function render(el) {
     .catch(err => {
       if (servers.length) return
       shownIds = null
-      grid.innerHTML = html`<p class="er">${failText(err)}</p>`
+      box.innerHTML = html`<p class="er">${failText(err)}</p>`
     })
     .finally(() => (loading = null)))
 
-  const tick = () => (clockEl.textContent = clock(new Date()))
-  tick()
   load()
   search.addEventListener('input', filter)
-  grid.addEventListener('click', e => {
+  box.addEventListener('click', e => {
     const head = e.target.closest('.folder-head')
-    if (!head) return
-    const sec = head.parentElement
+    if (!head) {
+      const row = e.target.closest('.srv')
+      if (row && !e.target.closest('a')) location.hash = '#/s/' + row.dataset.id
+      return
+    }
+    const sec = head.closest('.folder')
     const closed = sec.classList.toggle('closed')
-    head.setAttribute('aria-expanded', !closed)
-    sec.querySelector('.cards').hidden = closed
+    head.setAttribute('aria-expanded', String(!closed))
     const folded = foldedSet()
     if (closed) folded.add(sec.dataset.group)
     else folded.delete(sec.dataset.group)
     localStorage.setItem(foldKey, JSON.stringify([...folded]))
   })
-  const clockTimer = setInterval(tick, 1000)
   const reloadTimer = setInterval(load, 60000)
   const stopLive = live(items => {
     let unknown = false
@@ -216,7 +162,6 @@ export function render(el) {
     if (unknown) load()
   })
   return () => {
-    clearInterval(clockTimer)
     clearInterval(reloadTimer)
     stopLive()
   }

@@ -8,7 +8,7 @@ const kinds = { audit: '감사', alert: '알림' }
 const rowHtml = ev => {
   const line = eventLine(ev)
   return html`<tr>
-  <td class="dh t-time">${auditTime(ev.at)}</td>
+  <td>${auditTime(ev.at)}</td>
   <td>${ev.server_name}</td>
   <td>${kinds[ev.kind] ?? ev.kind}</td>
   <td class="${line.tone && 'tone-' + line.tone}">${line.text}</td>
@@ -18,7 +18,7 @@ const rowHtml = ev => {
 
 export function render(el) {
   el.innerHTML = html`<div class="page log">
-  <h1 class="dh title">로그</h1>
+  <h1>로그</h1>
   <form class="filters">
     <label class="f">서버<select class="in" name="server"><option value="">전체 서버</option></select></label>
     <label class="f">종류<select class="in" name="kind">
@@ -27,14 +27,14 @@ export function render(el) {
       <option value="alert">알림</option>
     </select></label>
   </form>
-  <section class="pnl sec" aria-label="기록">
+  <section class="sec" aria-label="기록">
     <div class="scroll"><table class="t log-t">
       <thead><tr><th scope="col">시간</th><th scope="col">서버</th><th scope="col">종류</th><th scope="col">내용</th><th scope="col">누가</th></tr></thead>
       <tbody></tbody>
     </table></div>
   </section>
   <p class="er log-er" aria-live="polite"></p>
-  <button class="ob lg more" type="button" hidden>더 보기</button>
+  <button class="ob more" type="button" hidden>더 보기</button>
 </div>`
   const filters = el.querySelector('.filters').elements
   const body = el.querySelector('tbody')

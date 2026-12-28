@@ -1,24 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { segments, shade, minuteShade, mbps, bytes, uptime, statusText, statusGroup, usage, gauges, clock, eventTime, day, auditTime, chartPaths, niceMax, eventLine, addrText, alertText, withNote, watts, power, powerSum, folders } from './fmt.js'
+import { bar, mbps, bytes, uptime, statusText, statusGroup, usage, gauges, eventTime, day, auditTime, chartPaths, niceMax, eventLine, addrText, alertText, withNote, watts, power, powerSum, folders } from './fmt.js'
 
-test('segments', () => {
-  assert.deepEqual(segments(87).slice(16), ['on', 'hot-on', 'hot-off', 'hot-off'])
-  assert.equal(segments(3).filter(s => s.endsWith('on')).length, 1)
-  assert.equal(segments(0).filter(s => s.endsWith('on')).length, 0)
-  assert.equal(segments(100).length, 20)
-  assert.deepEqual(segments(50, 4, 60), ['on', 'on', 'hot-off', 'hot-off'])
-})
-
-test('shade', () => {
-  assert.deepEqual([0, 9.9, 10, 24, 25, 44, 45, 69, 70, 100].map(shade), ['l0', 'l0', 'l1', 'l1', 'l2', 'l2', 'l3', 'l3', 'l4', 'l4'])
-})
-
-test('minuteShade', () => {
-  assert.equal(minuteShade(null), 'gap')
-  assert.equal(minuteShade({ cpu: 99, warn: true }), 'warn')
-  assert.equal(minuteShade({ cpu: 30, warn: false }), 'l2')
-  assert.equal(minuteShade({ cpu: 0, warn: false }), 'l0')
+test('bar', () => {
+  assert.equal(bar(87), '|'.repeat(17) + '#  ')
+  assert.equal(bar(3), '|' + ' '.repeat(19))
+  assert.equal(bar(0), ' '.repeat(20))
+  assert.equal(bar(100), '|'.repeat(17) + '###')
+  assert.equal(bar(50, 4, 60), '||  ')
 })
 
 test('uptime', () => {
@@ -91,9 +80,8 @@ test('gauges use alert thresholds', () => {
   assert.deepEqual(gauges(s, null).map(g => g.limit), [85, 85, 85])
 })
 
-test('clock, eventTime, day', () => {
+test('eventTime, day', () => {
   const t = new Date(2026, 11, 14, 9, 5, 7).getTime()
-  assert.equal(clock(new Date(t)), '09:05:07')
   assert.equal(eventTime(t, new Date(2026, 11, 14, 23, 59).getTime()), '09:05')
   assert.equal(eventTime(t, new Date(2026, 11, 15, 0, 1).getTime()), '12-14 09:05')
   assert.equal(day(new Date(2026, 0, 3, 12).getTime()), '2026-01-03')
@@ -104,11 +92,11 @@ test('chartPaths', () => {
   const pts = [{ t: 0, v: 50 }, { t: m, v: 100 }, { t: 2 * m, v: 150 }, { t: 5 * m, v: -5 }, { t: 6 * m, v: 25 }]
   const runs = chartPaths(pts, p => p.v, { from: 0, to: 6 * m, bucket: m, max: 100 })
   assert.deepEqual(runs, [
-    { line: '0,75 100,0 200,0', area: '0,150 0,75 100,0 200,0 200,150' },
-    { line: '500,150 600,112.5', area: '500,150 500,150 600,112.5 600,150' },
+    '0,75 100,0 200,0',
+    '500,150 600,112.5',
   ])
   assert.deepEqual(chartPaths([], p => p.v, { from: 0, to: m, bucket: m, max: 100 }), [])
-  assert.equal(chartPaths([{ t: -m, v: 0 }], p => p.v, { from: 0, to: m, bucket: m, max: 100 })[0].line, '0,150')
+  assert.equal(chartPaths([{ t: -m, v: 0 }], p => p.v, { from: 0, to: m, bucket: m, max: 100 })[0], '0,150')
 })
 
 test('niceMax', () => {

@@ -3,7 +3,7 @@ import { html, say } from '../dom.js'
 
 const pctInput = name => html`<input class="in" type="number" name="${name}" min="1" max="100" required>`
 
-const clearButton = html`<button class="ob lg clear" type="button">지우기</button>`
+const clearButton = html`<button class="ob clear" type="button">지우기</button>`
 
 export async function render(el) {
   const st = await api('GET', '/api/settings').catch(err => {
@@ -11,9 +11,9 @@ export async function render(el) {
   })
   if (!st) return
   el.innerHTML = html`<div class="page sets">
-  <h1 class="dh title">설정</h1>
+  <h1>설정</h1>
   <div class="set-grid">
-    <form class="pnl set th-form">
+    <form class="set th-form">
       <h2>알림 기준</h2>
       <div class="row2">
         <label class="f">응답 없음 (분)<input class="in" type="number" name="offline_min" min="1" max="1440" required></label>
@@ -30,9 +30,9 @@ export async function render(el) {
         </div>
       </div>
       <p class="msg" aria-live="polite"></p>
-      <div class="acts"><button class="ob lg primary" type="submit">저장</button></div>
+      <div class="acts"><button class="ob primary" type="submit">저장</button></div>
     </form>
-    <form class="pnl set tg-form">
+    <form class="set tg-form">
       <h2>텔레그램</h2>
       <div class="key-row">
         <label class="f grow">봇 토큰<input class="in" type="password" name="telegram_token" autocomplete="off" spellcheck="false"></label>
@@ -40,24 +40,24 @@ export async function render(el) {
       </div>
       <label class="f">채팅 ID<input class="in" type="text" name="telegram_chat" autocomplete="off" spellcheck="false"></label>
       <p class="msg" aria-live="polite"></p>
-      <div class="acts"><button class="ob lg send-test" type="button">테스트 보내기</button><button class="ob lg primary" type="submit">저장</button></div>
+      <div class="acts"><button class="ob send-test" type="button">테스트 보내기</button><button class="ob primary" type="submit">저장</button></div>
     </form>
-    <form class="pnl set dc-form">
+    <form class="set dc-form">
       <h2>디스코드</h2>
       <div class="key-row">
         <label class="f grow">웹훅 URL<input class="in" type="password" name="discord_webhook" autocomplete="off" spellcheck="false"></label>
         ${clearButton}
       </div>
       <p class="msg" aria-live="polite"></p>
-      <div class="acts"><button class="ob lg send-test" type="button">테스트 보내기</button><button class="ob lg primary" type="submit">저장</button></div>
+      <div class="acts"><button class="ob send-test" type="button">테스트 보내기</button><button class="ob primary" type="submit">저장</button></div>
     </form>
-    <form class="pnl set pw-form">
+    <form class="set pw-form">
       <h2>관리자 비밀번호 변경</h2>
       <label class="f">현재 비밀번호<input class="in" type="password" name="current" autocomplete="current-password" required></label>
       <label class="f">새 비밀번호<input class="in" type="password" name="next" autocomplete="new-password" required></label>
       <label class="f">새 비밀번호 확인<input class="in" type="password" name="again" autocomplete="new-password" required></label>
       <p class="msg" aria-live="polite"></p>
-      <div class="acts"><button class="ob lg primary" type="submit">바꾸기</button></div>
+      <div class="acts"><button class="ob primary" type="submit">바꾸기</button></div>
     </form>
   </div>
 </div>`

@@ -27,26 +27,27 @@ const noteText = n => n + '개. 시작, 중지, 재시작하고 멈춘 컨테이
 function rowHtml(c, busy) {
   const running = c.state === 'running'
   const state = busy ? ['busy', acts[busy].busy] : running ? ['run', '실행 중'] : ['stop', '멈춤']
-  const button = (act, label) => html`<button class="ob sb${act === 'rm' ? ' danger' : ''}" type="button" data-act="${act}" ${busy && html`aria-disabled="true"`}>${label}</button>`
+  const button = (act, label) => html`<button class="ob${act === 'rm' ? ' danger' : ''}" type="button" data-act="${act}" ${busy && html`aria-disabled="true"`}>${label}</button>`
   return html`<tr data-id="${c.id}">
   <th scope="row">${c.name}</th>
   <td class="dim">${c.image}</td>
-  <td class="state-${state[0]}"><span class="sq"></span>${state[1]}</td>
+  <td class="state-${state[0]}">${state[1]}</td>
   <td>${c.ports}</td>
   <td class="acts-cell">${running ? [button('restart', '재시작'), ' ', button('stop', '중지')] : [button('start', '시작'), ' ', button('rm', '삭제')]}</td>
 </tr>`
 }
 
-const sectionNote = (err, text) => html`<span class="sec-note">${err || text}</span>`
+const capHtml = (title, err, note) => html`<h2>${title} ${!err && note && html`<span class="dim sec-note">${note}</span>`}</h2>
+  ${err && html`<p class="er">${err}</p>`}`
 
 function containersHtml(inv) {
   const list = inv.containers || []
-  return html`<section class="pnl sec">
-  <div class="sec-head"><h2>Docker 컨테이너</h2>${sectionNote(inv.containers_err, noteText(list.length))}</div>
+  return html`<section class="sec">
+  ${capHtml('Docker 컨테이너', inv.containers_err, noteText(list.length))}
   <div class="ask" role="alertdialog" aria-label="컨테이너 작업 확인" hidden>
     <span class="ask-text"><b class="ask-title"></b><br><span class="ask-body"></span></span>
-    <button class="ob sb ask-cancel" type="button">취소</button>
-    <button class="ob sb ask-go" type="button"></button>
+    <button class="ob ask-cancel" type="button">취소</button>
+    <button class="ob ask-go" type="button"></button>
   </div>
   ${list.length > 0 && html`<div class="scroll sec-body" tabindex="0" aria-label="Docker 컨테이너 목록"><table class="t ct-t">
     <thead><tr><th scope="col">이름</th><th scope="col">이미지</th><th scope="col">상태</th><th scope="col">포트</th><th scope="col" class="r">작업</th></tr></thead>
@@ -58,31 +59,31 @@ function containersHtml(inv) {
 
 function portsHtml(inv) {
   const list = inv.ports || []
-  return html`<section class="pnl sec">
-  <h2 class="sec-head">열린 포트 ${sectionNote(inv.ports_err, list.length + '개')}</h2>
+  return html`<section class="sec">
+  ${capHtml('열린 포트', inv.ports_err, list.length + '개')}
   ${list.length > 0 && html`<div class="sec-body" tabindex="0" aria-label="열린 포트 목록"><table class="t port-t">
     <thead><tr><th scope="col">포트</th><th scope="col">종류</th><th scope="col">받는 주소</th><th scope="col">프로세스</th></tr></thead>
-    <tbody>${list.map(p => html`<tr><td class="dh num">${p.port}</td><td>${p.proto.toUpperCase()}</td><td>${addrText(p.addr)}</td><td>${p.process}</td></tr>`)}</tbody>
+    <tbody>${list.map(p => html`<tr><td>${p.port}</td><td>${p.proto.toUpperCase()}</td><td>${addrText(p.addr)}</td><td>${p.process}</td></tr>`)}</tbody>
   </table></div>`}
 </section>`
 }
 
 function procsHtml(inv) {
   const list = inv.procs || []
-  return html`<section class="pnl sec">
-  <h2 class="sec-head">CPU, 메모리 많이 쓰는 프로세스 ${inv.procs_err && sectionNote(inv.procs_err)}</h2>
+  return html`<section class="sec">
+  ${capHtml('CPU, 메모리 많이 쓰는 프로세스', inv.procs_err)}
   ${list.length > 0 && html`<div class="sec-body" tabindex="0" aria-label="프로세스 목록"><table class="t proc-t">
     <thead><tr><th scope="col">PID</th><th scope="col">이름</th><th scope="col" class="r">CPU</th><th scope="col" class="r">메모리</th></tr></thead>
-    <tbody>${list.map(p => html`<tr><td class="dim">${p.pid}</td><td>${p.name}</td><td class="dh num r">${p.cpu_pct.toFixed(1)}%</td><td class="dh num r">${bytes(p.rss)}</td></tr>`)}</tbody>
+    <tbody>${list.map(p => html`<tr><td class="dim">${p.pid}</td><td>${p.name}</td><td class="r">${p.cpu_pct.toFixed(1)}%</td><td class="r">${bytes(p.rss)}</td></tr>`)}</tbody>
   </table></div>`}
 </section>`
 }
 
 function servicesHtml(inv) {
   const list = inv.services || []
-  return html`<section class="pnl sec svc">
-  <h2 class="sec-head">실행 중인 서비스 ${sectionNote(inv.services_err, 'systemd ' + list.length + '개, 보기만 가능')}</h2>
-  <div class="sec-body" tabindex="0" aria-label="서비스 목록"><div class="chips">${list.map(name => html`<span class="chip">${name}</span>`)}</div></div>
+  return html`<section class="sec">
+  ${capHtml('실행 중인 서비스', inv.services_err, 'systemd ' + list.length + '개, 보기만 가능')}
+  <div class="sec-body" tabindex="0" aria-label="서비스 목록"><div class="chips">${list.map(name => html`<span>${name}</span>`)}</div></div>
 </section>`
 }
 
@@ -92,7 +93,7 @@ export async function render(el, { id }) {
   })
   if (!s) return
   el.innerHTML = html`<div class="page detail run">
-  ${headHtml(s, 'running', html`<span class="grow"></span><span class="asof"></span><button class="ob sb refresh" type="button">새로 고침</button>`)}
+  ${headHtml(s, 'running', html`<span class="grow"></span><span class="asof"></span><button class="ob refresh" type="button">새로 고침</button>`)}
   <div class="inv"></div>
 </div>`
   wireHead(el, s)
@@ -173,7 +174,7 @@ export async function render(el, { id }) {
     ask = null
     box.setAttribute('aria-busy', 'true')
     if (inv) asof.textContent = '불러오는 중…'
-    else box.innerHTML = html`<section class="pnl sec"><p class="sec-wait" role="status">서버에서 컨테이너, 포트, 프로세스를 모으는 중이에요. 몇 초 걸려요.</p></section>`
+    else box.innerHTML = html`<section class="sec"><p class="sec-wait" role="status">서버에서 컨테이너, 포트, 프로세스를 모으는 중이에요. 몇 초 걸려요.</p></section>`
     try {
       inv = await api('GET', '/api/servers/' + s.id + '/inventory')
       box.innerHTML = html`${containersHtml(inv)}<div class="inv-grid">${portsHtml(inv)}${procsHtml(inv)}${servicesHtml(inv)}</div>`
@@ -182,7 +183,7 @@ export async function render(el, { id }) {
     } catch (err) {
       inv = null
       asof.textContent = ''
-      box.innerHTML = html`<section class="pnl sec"><p class="er sec-er">${err.error ?? '불러오지 못했어요.'}</p></section>`
+      box.innerHTML = html`<section class="sec"><p class="er">${err.error ?? '불러오지 못했어요.'}</p></section>`
     } finally {
       refresh.disabled = false
       box.setAttribute('aria-busy', 'false')

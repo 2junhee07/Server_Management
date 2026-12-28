@@ -1,6 +1,6 @@
 import { api, live } from '../api.js'
 import { html } from '../dom.js'
-import { segments, mbps, bytes, uptime, statusText, isUp, gauges, day, chartPaths, niceMax, alertText, withNote, watts, power } from '../fmt.js'
+import { bar, mbps, bytes, uptime, statusText, isUp, gauges, day, chartPaths, niceMax, alertText, withNote, watts, power } from '../fmt.js'
 import { openPower } from './power.js'
 
 const minute = 60000
@@ -16,8 +16,8 @@ export function headHtml(s, tab, extra) {
   return html`<div class="head">
   <div class="head-main">
     <div class="head-line">
-      <h1 class="dh title head-name">${s.name}</h1>
-      <span class="st"><span class="sq"></span><span class="st-text"></span></span>
+      <h1 class="head-name">${s.name}</h1>
+      <span class="st"></span>
     </div>
     <div class="head-sub"></div>
   </div>
@@ -38,8 +38,9 @@ export function headHtml(s, tab, extra) {
 
 export function paintHead(el, s) {
   const st = statusText(s)
-  el.querySelector('.head .st').className = 'st tone-' + st.tone
-  el.querySelector('.head .st-text').textContent = st.text
+  const status = el.querySelector('.head .st')
+  status.className = 'st tone-' + st.tone
+  status.textContent = st.text
   el.querySelector('.head-sub').textContent = [s.group, s.host, s.sys && s.sys.os, isUp(s) && uptime(s.sample.uptime_s)].filter(Boolean).join(', ')
 }
 
@@ -48,13 +49,14 @@ export function wireHead(el, s) {
   paintHead(el, s)
 }
 
-const tileHtml = withSegs => html`<div class="pnl tile">
-  <div class="tile-top"><span class="tile-label"></span><span class="tile-sub"></span></div>
-  <div class="dh tile-num"></div>
-  ${withSegs && html`<div class="segs">${Array(20).fill(html`<span class="seg"></span>`)}</div>`}
+const meterHtml = withBar => html`<div class="gauge">
+  <span class="g-label"></span>
+  ${withBar && html`<span class="bar" aria-hidden="true"></span>`}
+  <span class="g-num"></span>
+  <span class="g-sub"></span>
 </div>`
 
-function paintTiles(el, s, th) {
+function paintMeters(el, s, th) {
   const up = isUp(s)
   const p = power(s)
   const rows = [
@@ -63,26 +65,25 @@ function paintTiles(el, s, th) {
     { label: '부하 평균', sub: '1분 기준', num: up ? s.sample.load[0].toFixed(2) : '--' },
     { label: p.src ? '전력 ' + p.src : '전력', sub: p.max != null ? '하루 최대 ' + watts(p.max) : up ? '측정 안 됨' : '', num: watts(p.now) },
   ]
-  el.querySelectorAll('.tile').forEach((tile, i) => {
+  el.querySelectorAll('.meters .gauge').forEach((row, i) => {
     const r = rows[i]
-    tile.classList.toggle('warn', !!r.hot)
-    tile.querySelector('.tile-label').textContent = r.label
-    tile.querySelector('.tile-sub').textContent = r.sub
-    tile.querySelector('.tile-num').textContent = r.num
-    const segs = segments(r.pct ?? 0, 20, r.limit)
-    tile.querySelectorAll('.seg').forEach((seg, j) => (seg.className = 'seg ' + segs[j]))
+    const num = row.querySelector('.g-num')
+    row.querySelector('.g-label').textContent = r.label
+    row.querySelector('.g-sub').textContent = r.sub
+    num.textContent = r.num
+    num.classList.toggle('hot', !!r.hot)
+    const meter = row.querySelector('.bar')
+    if (meter) meter.textContent = bar(r.pct ?? 0, 20, r.limit)
   })
 }
 
 function chartHtml(c, range, limit) {
-  return html`<div class="pnl chart${c.amber ? ' amber' : ''}">
-  <div class="chart-top"><span class="chart-title">${c.title}</span><span class="chart-note">${c.note}</span></div>
+  return html`<div class="chart">
+  <div class="chart-top"><h3>${c.title}</h3><span class="dim">${c.note}</span></div>
   <svg viewBox="0 0 600 150" preserveAspectRatio="none" role="img" aria-label="${c.title} 추이">
-    <line class="grid-line" x1="0" y1="37.5" x2="600" y2="37.5"></line>
-    <line class="grid-line" x1="0" y1="75" x2="600" y2="75"></line>
-    <line class="grid-line" x1="0" y1="112.5" x2="600" y2="112.5"></line>
+    <line class="base" x1="0" y1="149" x2="600" y2="149"></line>
     ${limit != null && html`<line class="limit" x1="0" y1="${150 - limit * 1.5}" x2="600" y2="${150 - limit * 1.5}"></line>`}
-    ${c.runs.map(r => html`<polygon class="area" points="${r.area}"></polygon><polyline class="line" points="${r.line}"></polyline>`)}
+    ${c.runs.map(line => html`<polyline class="trace" points="${line}"></polyline>`)}
   </svg>
   <div class="chart-axis"><span>${range.start}</span><span>${range.mid}</span><span>지금</span></div>
 </div>`
@@ -95,7 +96,7 @@ function chartsHtml(points, range, s, th) {
   const charts = [
     { title: 'CPU %', note: '최대 100%', runs: chartPaths(points, p => p.cpu, opts) },
     { title: '메모리 %', note: s.sample && s.sample.mem_total ? bytes(s.sample.mem_total) + ' 중' : '', runs: chartPaths(points, p => p.mem, opts) },
-    { title: '디스크 %', note: th ? '점선: 알림 기준 ' + th.disk_pct + '%' : '', amber: true, runs: chartPaths(points, p => p.disk, opts), limit: th && th.disk_pct },
+    { title: '디스크 %', note: th ? '점선: 알림 기준 ' + th.disk_pct + '%' : '', runs: chartPaths(points, p => p.disk, opts), limit: th && th.disk_pct },
     { title: '네트워크 받기 Mbps', note: '최대 ' + rxMax + ' Mbps', runs: chartPaths(points, p => p.rx / 1e6, { ...opts, max: rxMax }) },
   ]
   const pw = points.filter(p => p.power != null)
@@ -131,7 +132,7 @@ export async function render(el, { id }) {
   const [s, th] = loaded
   el.innerHTML = html`<div class="page detail">
   ${headHtml(s, 'overview')}
-  <div class="tiles">${[true, true, true, false, false, false].map(tileHtml)}</div>
+  <div class="meters">${[true, true, true, false, false, false].map(meterHtml)}</div>
   <div class="charts-head">
     <h2>사용량 그래프</h2>
     <span class="grow"></span>
@@ -141,10 +142,10 @@ export async function render(el, { id }) {
   </div>
   <div class="charts"></div>
   <p class="er charts-er" aria-live="polite"></p>
-  <dl class="pnl info">${infoHtml(s, th)}</dl>
+  <dl class="info">${infoHtml(s, th)}</dl>
 </div>`
   wireHead(el, s)
-  paintTiles(el, s, th)
+  paintMeters(el, s, th)
   const charts = el.querySelector('.charts')
   const chartsErr = el.querySelector('.charts-er')
   let request = 0
@@ -174,6 +175,6 @@ export async function render(el, { id }) {
     if (!l) return
     Object.assign(s, l)
     paintHead(el, s)
-    paintTiles(el, s, th)
+    paintMeters(el, s, th)
   })
 }

@@ -18,8 +18,8 @@ export async function render(el, { id }) {
     </div>
     <span class="grow"></span>
     <span class="con-note">SSH 연결, 접속 시간 기록됨</span>
-    <button class="ob sb con-keys" type="button" aria-expanded="false" aria-controls="con-hint">복사/붙여넣기</button>
-    <button class="ob sb danger con-close" type="button" disabled>연결 끊기</button>
+    <button class="ob con-keys" type="button" aria-expanded="false" aria-controls="con-hint">복사/붙여넣기</button>
+    <button class="ob danger con-close" type="button" disabled>연결 끊기</button>
   </div>
   <p id="con-hint" class="con-line" hidden>⌘C / ⌘V, 리눅스·윈도: Ctrl+Shift+C / Ctrl+Shift+V</p>
   <div class="con-line con-down" role="status"></div>
@@ -36,7 +36,7 @@ export async function render(el, { id }) {
   let stopped = false
 
   await document.fonts.load("14px 'Nanum Gothic Coding'").catch(() => {})
-  const term = new Terminal({ fontFamily: "'Nanum Gothic Coding', monospace", fontSize: 14, cursorBlink: true, theme: { background: '#000000', foreground: '#C8F7DA', cursor: '#34F58A', selectionBackground: '#1F6B41' } })
+  const term = new Terminal({ fontFamily: "'Nanum Gothic Coding', monospace", fontSize: 14, cursorBlink: true, theme: { background: '#000000', foreground: '#D0D0D0', cursor: '#FFFFFF', selectionBackground: '#4A4A4A' } })
   const fit = new FitAddon.FitAddon()
   term.loadAddon(fit)
   term.open(box)
@@ -46,7 +46,7 @@ export async function render(el, { id }) {
     if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }))
   }
   const showDown = text => {
-    down.innerHTML = text ? html`<span>${text}</span><button class="ob sb con-again" type="button">다시 연결</button>` : ''
+    down.innerHTML = text ? html`<span>${text}</span><button class="ob con-again" type="button">다시 연결</button>` : ''
     dot.classList.add('off')
     closeBtn.disabled = true
     if (text) down.querySelector('button').focus()

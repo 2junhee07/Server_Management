@@ -19,7 +19,7 @@ export function openPower(host, server, action) {
   dialog.className = 'pw'
   dialog.setAttribute('aria-labelledby', 'pw-title')
   dialog.innerHTML = html`<form class="pw-body">
-  <h1 id="pw-title" class="dh pw-title">${server.name} 전원 작업</h1>
+  <h1 id="pw-title" class="pw-title">${server.name} 전원 작업</h1>
   <div class="pw-opts" role="radiogroup" aria-label="작업 종류">
     <label class="opt"><input type="radio" name="act" value="reboot">재시작</label>
     <label class="opt danger"><input type="radio" name="act" value="poweroff">종료</label>
@@ -84,7 +84,7 @@ export function openPower(host, server, action) {
     }
     sending = false
     form.outerHTML = html`<div class="pw-done">
-  <h1 id="pw-title" class="dh pw-title">${server.name} ${words[chosen].label} 명령 보냄</h1>
+  <h1 id="pw-title" class="pw-title">${server.name} ${words[chosen].label} 명령 보냄</h1>
   <p class="pw-warn">${words[chosen].done}</p>
   <button class="ob pw-close" type="button">닫기</button>
 </div>`

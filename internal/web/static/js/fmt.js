@@ -1,18 +1,5 @@
-export function segments(pct, n = 20, hot = 85) {
-  return Array.from({ length: n }, (_, i) => {
-    const on = i * 100 / n < pct
-    const isHot = (i + 1) * 100 / n > hot
-    return (isHot ? 'hot-' : '') + (on ? 'on' : 'off')
-  })
-}
-
-export function shade(cpu) {
-  return 'l' + [10, 25, 45, 70].filter(edge => cpu >= edge).length
-}
-
-export function minuteShade(m) {
-  if (m == null) return 'gap'
-  return m.warn ? 'warn' : shade(m.cpu)
+export function bar(pct, n = 20, limit = 85) {
+  return Array.from({ length: n }, (_, i) => (i * 100 / n >= pct ? ' ' : (i + 1) * 100 / n > limit ? '#' : '|')).join('')
 }
 
 export function mbps(bps) {
@@ -106,10 +93,6 @@ export function hhmm(ms) {
   return pad(d.getHours()) + ':' + pad(d.getMinutes())
 }
 
-export function clock(d) {
-  return hhmm(d) + ':' + pad(d.getSeconds())
-}
-
 export function eventTime(ms, now = Date.now()) {
   const d = new Date(ms)
   if (d.toDateString() === new Date(now).toDateString()) return hhmm(ms)
@@ -138,7 +121,7 @@ export function chartPaths(points, pick, { from, to, bucket, max, w = 600, h = 1
   }
   return runs.map(run => {
     const line = run.join(' ')
-    return { line, area: run[0][0] + ',' + h + ' ' + line + ' ' + run.at(-1)[0] + ',' + h }
+    return line
   })
 }
 

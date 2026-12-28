@@ -69,11 +69,11 @@ export const groupOptions = list => html`${[...new Set(list.map(s => s.group))].
 
 export function installHtml(extra, user, cancelHref) {
   return html`<div class="inst">
-  <form class="pnl inst-form" novalidate>
+  <form class="inst-form" novalidate>
     <p class="er form-er" aria-live="polite"></p>
     <div class="ask hk" hidden>
       <span class="ask-text hk-text"></span>
-      <button class="ob sb ask-go hk-go" type="button">이 키로 설치</button>
+      <button class="ob ask-go hk-go" type="button">이 키로 설치</button>
     </div>
     <fieldset class="inst-fs">
       ${extra}
@@ -85,14 +85,14 @@ export function installHtml(extra, user, cancelHref) {
       <label class="f auth-pw">비밀번호<input class="in" type="password" name="password" autocomplete="new-password">${errSpan('password')}</label>
       <div class="auth-key" hidden>
         <label class="f">개인 키 붙여넣기<textarea class="in key" name="private_key" rows="4" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----" autocomplete="off" spellcheck="false"></textarea>${errSpan('private_key')}</label>
-        <label class="ob sb file">파일에서 불러오기<input type="file" name="key_file"></label>
+        <label class="ob file">파일에서 불러오기<input type="file" name="key_file"></label>
         <label class="f">sudo 비밀번호 (필요한 계정만)<input class="in" type="password" name="sudo_password" autocomplete="off"></label>
       </div>
       <p class="note">비밀번호는 설치할 때 한 번만 쓰고 버려요. 그 뒤로는 hub 전용 SSH 키로 접속해요.</p>
-      <div class="inst-acts"><a class="ob lg" href="${cancelHref}">취소</a><button class="ob lg primary" type="submit">접속해서 설치</button></div>
+      <div class="inst-acts"><a class="ob" href="${cancelHref}">취소</a><button class="ob primary" type="submit">접속해서 설치</button></div>
     </fieldset>
   </form>
-  <section class="pnl inst-prog" aria-label="설치 진행">
+  <section class="inst-prog" aria-label="설치 진행">
     <h2>설치 진행</h2>
     <ol class="steps" aria-live="polite">${stepTitles.map((t, i) => html`<li class="step wait"><span class="mark">${i + 1}</span><div class="step-body"><span class="step-title">${t}</span><span class="step-detail">대기</span></div></li>`)}</ol>
     <div class="inst-result"></div>
@@ -175,7 +175,7 @@ export function wireInstall(box, { path, fields, doneText, onDone }) {
       result.innerHTML = html`<div class="inst-done"><span>${doneText(body)}</span><a href="#/">서버 목록에서 보기</a></div>`
       result.querySelector('a').focus()
     } else {
-      result.innerHTML = html`<button class="ob lg retry" type="button">다시 시도</button>`
+      result.innerHTML = html`<button class="ob retry" type="button">다시 시도</button>`
       result.querySelector('button').focus()
     }
   }

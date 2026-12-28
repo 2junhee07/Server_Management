@@ -7,9 +7,9 @@
 여러 Linux 서버를 한 화면에서 보고 관리하는 웹 콘솔이에요.<br>
 SSH 정보만 넣으면 hub가 알아서 에이전트를 설치하고, 바로 대시보드에 띄워요.
 
-![버전 0.1.0 개발 중](https://img.shields.io/badge/%EB%B2%84%EC%A0%84-0.1.0%20%EA%B0%9C%EB%B0%9C%20%EC%A4%91-34F58A?labelColor=000000)
-![Go 1.27](https://img.shields.io/badge/Go-1.27-34F58A?logo=go&logoColor=34F58A&labelColor=000000)
-![Linux amd64 | arm64](https://img.shields.io/badge/Linux-amd64%20%7C%20arm64-34F58A?logo=linux&logoColor=34F58A&labelColor=000000)
+![버전 0.1.0 개발 중](https://img.shields.io/badge/%EB%B2%84%EC%A0%84-0.1.0%20%EA%B0%9C%EB%B0%9C%20%EC%A4%91-D0D0D0?labelColor=000000)
+![Go 1.27](https://img.shields.io/badge/Go-1.27-D0D0D0?logo=go&logoColor=D0D0D0&labelColor=000000)
+![Linux amd64 | arm64](https://img.shields.io/badge/Linux-amd64%20%7C%20arm64-D0D0D0?logo=linux&logoColor=D0D0D0&labelColor=000000)
 
 </div>
 
@@ -28,7 +28,7 @@ SSH 정보만 넣으면 hub가 알아서 에이전트를 설치하고, 바로 �
 ## 기능
 
 - **SSH로 등록** — IP, 포트, 계정, 비밀번호만 넣으면 hub가 접속해서 에이전트를 설치해요. 비밀번호는 설치할 때 한 번만 쓰고 저장하지 않아요.
-- **대시보드** — 서버마다 CPU, 메모리, 디스크, 네트워크, 전력과 최근 60분 CPU 기록을 그룹별 카드로 보여줘요.
+- **대시보드** — 서버마다 CPU, 메모리, 디스크, 네트워크, 전력을 그룹별로 한 줄씩 보여줘요.
 - **서버 상세** — 1시간, 24시간, 7일 사용량 그래프와 운영체제, CPU, 부하 평균을 봐요.
 - **실행 중** — Docker 컨테이너를 시작, 중지, 재시작하고 멈춘 컨테이너는 삭제해요. 열린 포트, 많이 쓰는 프로세스, systemd 서비스도 봐요.
 - **전력** — 서버 전력계, CPU 전력(RAPL), NVIDIA GPU에서 읽어서 서버별, 그룹별, 전체 합계를 보여줘요.
@@ -167,9 +167,9 @@ grep -c '<비밀번호>' /var/lib/server-hub/hub.db*
 
 - [ ] 실행 중 탭에서 컨테이너를 중지, 시작, 재시작하면 로그 탭에 3줄이 남는다.
 - [ ] 테스트 LXC를 재시작하면 1~2분 뒤 정상으로 돌아온다.
-- [ ] 테스트 LXC를 종료하면 카드가 "꺼짐"이고, 5분이 지나도 알림이 없다. Proxmox에서 켜면 정상이 된다.
+- [ ] 테스트 LXC를 종료하면 목록에 "꺼짐"으로 나오고, 5분이 지나도 알림이 없다. Proxmox에서 켜면 정상이 된다.
 - [ ] 테스트 LXC의 네트워크를 끊으면 5분 뒤 텔레그램 알림이 1번 오고, 복구하면 "다시 연결됨"이 1번 온다. hub를 재시작해도 중복되지 않는다.
-- [ ] 테스트 LXC에서 `rm /etc/ssh/ssh_host_* && ssh-keygen -A`로 호스트 키를 바꾸고 sshd를 재시작하면 카드에 "호스트 키가 달라요"가 뜬다.
+- [ ] 테스트 LXC에서 `rm /etc/ssh/ssh_host_* && ssh-keygen -A`로 호스트 키를 바꾸고 sshd를 재시작하면 목록에 "호스트 키가 달라요"가 뜬다.
 - [ ] 호스트 키를 바꾼 서버를 정보 수정 화면에서 비밀번호로 다시 설정하면 "새 호스트 키" 확인이 나오고, "이 키로 설치"를 누르면 정상으로 돌아온다.
 - [ ] 웹 콘솔에서 `htop`을 실행하고 브라우저 창 크기를 바꾸면 화면이 따라가고, 한글이 제대로 보인다.
 - [ ] 서버를 삭제하면 테스트 LXC에 에이전트와 키 줄이 남지 않는다.
