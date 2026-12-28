@@ -2,7 +2,7 @@ import { api } from '../api.js'
 import { html } from '../dom.js'
 
 export function render(el) {
-  const prompt = `admin@${location.hostname} 비밀번호:`
+  const prompt = `jdone@${location.hostname} 비밀번호:`
   el.innerHTML = html`<form class="login">
   <h1>server-hub</h1>
   <div class="login-log" role="log"></div>
