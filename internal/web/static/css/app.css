@@ -54,6 +54,7 @@ td.tone-amber::before,td.tone-red::before{content:'! '}
 .in:focus{border-color:var(--hi);outline:0}
 .in:disabled{border-color:var(--line);color:var(--edge)}
 .in.bad{border-color:var(--hi)}
+:autofill{box-shadow:inset 0 0 0 40px var(--bg);-webkit-text-fill-color:var(--fg)}
 .in.key{height:auto;padding:6px 8px;resize:vertical}
 input[type=checkbox],input[type=radio]{appearance:none;margin:0;white-space:pre}
 input[type=checkbox]::before{content:'[ ]'}
@@ -197,12 +198,12 @@ input[type=radio]:checked::before{content:'(*)'}
 .more{align-self:flex-start}
 
 .set-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(400px,100%),1fr));align-items:start;gap:40px 56px}
-.set,.pair,.login-box{display:flex;flex-direction:column;gap:14px}
+.set,.pair{display:flex;flex-direction:column;gap:14px}
 .key-row{display:flex;align-items:flex-end;gap:14px}
 
-.login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
-.login-box{width:100%;max-width:320px}
-.login-row{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+.login{min-height:100vh;min-height:100dvh;padding:16px;cursor:text}
+.login-line{display:flex;flex-wrap:wrap;gap:0 7px}
+.login-line input{flex:1;min-width:100px;height:20px;padding:0;border:0;background:none;color:var(--hi);caret-color:var(--hi);caret-shape:block;outline:0}
 
 @media (max-width:900px){.c-net,.c-up{display:none}}
 @media (max-width:720px){

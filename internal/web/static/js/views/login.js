@@ -2,33 +2,28 @@ import { api } from '../api.js'
 import { html } from '../dom.js'
 
 export function render(el) {
-  el.innerHTML = html`<div class="login">
-  <form class="login-box">
-    <h1>server-hub 로그인</h1>
-    <label class="f">관리자 비밀번호<input class="in" name="password" type="password" autocomplete="current-password" required></label>
-    <div class="login-row">
-      <p class="er" aria-live="polite"></p>
-      <button class="ob primary" type="submit">로그인</button>
-    </div>
-  </form>
-</div>`
+  const prompt = `admin@${location.hostname} 비밀번호:`
+  el.innerHTML = html`<form class="login">
+  <h1>server-hub</h1>
+  <div class="login-log" role="log"></div>
+  <label class="login-line">${prompt}<input name="password" type="password" autocomplete="current-password" enterkeyhint="go" required></label>
+</form>`
   const form = el.querySelector('form')
   const password = form.elements.password
-  const message = form.querySelector('.er')
-  const button = form.querySelector('button')
+  const log = form.querySelector('.login-log')
   password.focus()
+  form.addEventListener('click', () => password.focus())
   form.addEventListener('submit', async e => {
     e.preventDefault()
-    message.textContent = ''
-    button.disabled = true
+    password.disabled = true
     try {
       await api('POST', '/api/login', { password: password.value })
       location.hash = '#/'
     } catch (err) {
-      message.textContent = err.error
-      password.select()
-    } finally {
-      button.disabled = false
+      log.insertAdjacentHTML('beforeend', html`<p class="dim">${prompt}</p><p class="bad">${err.error}</p>`)
+      password.value = ''
+      password.disabled = false
+      password.focus()
     }
   })
 }
